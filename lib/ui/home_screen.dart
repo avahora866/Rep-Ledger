@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -13,18 +15,54 @@ const _todayPage = 100000;
 DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.repo});
+  const HomeScreen({super.key, required this.repo, this.now = DateTime.now});
 
   final LedgerRepository repo;
+
+  /// Clock source; tests pass a fake one.
+  final DateTime Function() now;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final _pageController = PageController(initialPage: _todayPage);
-  late DateTime _today = _dateOnly(DateTime.now());
+  late DateTime _today = _dateOnly(widget.now());
   int _page = _todayPage;
+  Timer? _midnightTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scheduleMidnightRebuild();
+  }
+
+  // build() only notices a new day when something rebuilds the screen, so
+  // rebuild at midnight and on resume. Otherwise "Today" (and the day the
+  // Log button writes to) stays on yesterday.
+  void _scheduleMidnightRebuild() {
+    _midnightTimer?.cancel();
+    final now = widget.now();
+    final nextMidnight = DateTime(now.year, now.month, now.day + 1);
+    _midnightTimer = Timer(
+      nextMidnight.difference(now) + const Duration(seconds: 1),
+      () {
+        if (!mounted) return;
+        setState(() {});
+        _scheduleMidnightRebuild();
+      },
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      setState(() {});
+      _scheduleMidnightRebuild();
+    }
+  }
 
   DateTime _dayForPage(int page) =>
       DateTime(_today.year, _today.month, _today.day + (page - _todayPage));
@@ -42,6 +80,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _midnightTimer?.cancel();
     _pageController.dispose();
     super.dispose();
   }
@@ -82,7 +122,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     // If the app stays open past midnight, keep "Today" accurate.
-    final now = _dateOnly(DateTime.now());
+    final now = _dateOnly(widget.now());
     if (now != _today) {
       final viewing = _currentDay;
       _today = now;
