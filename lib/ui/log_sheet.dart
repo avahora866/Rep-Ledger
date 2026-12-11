@@ -45,6 +45,7 @@ class _LogSheetState extends State<_LogSheet> {
   ExerciseType? _selected;
   late TimeOfDay _time;
   String? _error;
+  bool _saving = false;
 
   bool get _editing => widget.existing != null;
 
@@ -94,9 +95,12 @@ class _LogSheetState extends State<_LogSheet> {
 
   void _fillFrom(LogEntry e) {
     _reps.text = e.reps?.toString() ?? '';
-    _weight.text = e.weightKg == null
+    // Show the stored weight exactly (not rounded like [formatWeight]) so
+    // saving an edit doesn't silently change it.
+    final kg = e.weightKg;
+    _weight.text = kg == null
         ? ''
-        : formatWeight(e.weightKg!).replaceAll(' kg', '');
+        : (kg == kg.roundToDouble() ? kg.toStringAsFixed(0) : '$kg');
     _setDuration(e.durationSeconds);
   }
 
@@ -145,6 +149,8 @@ class _LogSheetState extends State<_LogSheet> {
   }
 
   Future<void> _save() async {
+    // Ignore taps while a save is in flight so a double tap logs once.
+    if (_saving) return;
     final type = _selected;
     if (type == null) {
       setState(() => _error = 'Pick an exercise');
@@ -189,16 +195,22 @@ class _LogSheetState extends State<_LogSheet> {
             _editing ? 0 : now.second,
           );
 
-    await widget.repo.saveLog(
-      LogEntry(
-        id: widget.existing?.id,
-        exerciseTypeId: type.id!,
-        performedAt: performedAt,
-        reps: type.kind == ExerciseKind.timed ? null : reps,
-        weightKg: type.kind == ExerciseKind.weighted ? weight : null,
-        durationSeconds: type.kind == ExerciseKind.timed ? seconds : null,
-      ),
-    );
+    setState(() => _saving = true);
+    try {
+      await widget.repo.saveLog(
+        LogEntry(
+          id: widget.existing?.id,
+          exerciseTypeId: type.id!,
+          performedAt: performedAt,
+          reps: type.kind == ExerciseKind.timed ? null : reps,
+          weightKg: type.kind == ExerciseKind.weighted ? weight : null,
+          durationSeconds: type.kind == ExerciseKind.timed ? seconds : null,
+        ),
+      );
+    } catch (_) {
+      if (mounted) setState(() => _saving = false);
+      rethrow;
+    }
     if (mounted) Navigator.of(context).pop();
   }
 
