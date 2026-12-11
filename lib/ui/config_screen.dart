@@ -43,6 +43,8 @@ class _ConfigScreenState extends State<ConfigScreen> {
   }
 
   void _toast(String message) {
+    // Called after awaits (file picker, import); the screen may be gone.
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
@@ -281,6 +283,7 @@ class _ExerciseTypeDialogState extends State<_ExerciseTypeDialog> {
   late final _name = TextEditingController(text: widget.existing?.name);
   late ExerciseKind _kind = widget.existing?.kind ?? ExerciseKind.reps;
   String? _error;
+  bool _saving = false;
 
   // Goal inputs. Reps-based kinds use [_goalReps]; timed uses min + sec.
   late final _goalReps = TextEditingController(
@@ -323,11 +326,14 @@ class _ExerciseTypeDialogState extends State<_ExerciseTypeDialog> {
   }
 
   Future<void> _save() async {
+    // Ignore taps while a save is in flight so a double tap saves once.
+    if (_saving) return;
     final name = _name.text.trim();
     if (name.isEmpty) {
       setState(() => _error = 'Enter a name');
       return;
     }
+    setState(() => _saving = true);
     try {
       final goal = _goal();
       await widget.repo.saveExerciseType(
@@ -341,7 +347,9 @@ class _ExerciseTypeDialogState extends State<_ExerciseTypeDialog> {
       );
       if (mounted) Navigator.of(context).pop();
     } on DuplicateExerciseNameException catch (e) {
-      setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 

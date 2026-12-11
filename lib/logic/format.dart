@@ -4,7 +4,8 @@ import 'grouping.dart';
 String formatWeight(double kg) {
   final s = kg == kg.roundToDouble()
       ? kg.toStringAsFixed(0)
-      : kg.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
+      // Strip the point too if rounding left only zeros (10.004 -> "10").
+      : kg.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
   return '$s kg';
 }
 
