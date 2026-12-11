@@ -126,4 +126,86 @@ void main() {
     }
     expect((await repo.exerciseTypes()).length, 3);
   });
+
+  test('merge adds new exercises and logs alongside existing ones', () async {
+    await seedLogs(repo);
+    final file = jsonEncode({
+      'app': 'rep_ledger',
+      'formatVersion': 1,
+      'exerciseTypes': [
+        {'name': 'dumbbell CURLS', 'kind': 'weighted'},
+        {'name': 'Squats', 'kind': 'reps', 'goal': 40},
+      ],
+      'logs': [
+        {
+          'exercise': 'dumbbell CURLS',
+          'performedAt': '2026-11-16T12:00:00Z',
+          'reps': 8,
+          'weightKg': 15,
+        },
+        {
+          'exercise': 'Squats',
+          'performedAt': '2026-11-16T12:05:00Z',
+          'reps': 20,
+        },
+      ],
+    });
+    final r = await importJson(repo, file, ImportMode.merge);
+    expect(r.typesAdded, 1);
+    expect(r.logsAdded, 2);
+    expect(r.logsSkipped, 0);
+
+    final types = await repo.exerciseTypes();
+    expect(types.length, 5);
+    expect(types.firstWhere((t) => t.name == 'Squats').goal, 40);
+    // Case-insensitive name match: log attached to the existing exercise.
+    final curls = await typeNamed(repo, 'Dumbbell curls');
+    expect(await repo.logCountForType(curls.id!), 2);
+  });
+
+  test('rejects a newer format version and unknown kinds', () async {
+    for (final bad in [
+      jsonEncode({'app': 'rep_ledger', 'formatVersion': 99}),
+      jsonEncode({'app': 'rep_ledger'}),
+      jsonEncode({
+        'app': 'rep_ledger',
+        'formatVersion': 1,
+        'exerciseTypes': [
+          {'name': 'Rowing', 'kind': 'distance'},
+        ],
+      }),
+      jsonEncode({
+        'app': 'rep_ledger',
+        'formatVersion': 1,
+        'exerciseTypes': [
+          {'name': 'Squats', 'kind': 'reps'},
+        ],
+        'logs': [
+          {'exercise': 'Squats', 'performedAt': 'yesterday'},
+        ],
+      }),
+    ]) {
+      await expectLater(
+        importJson(repo, bad, ImportMode.replace),
+        throwsFormatException,
+      );
+    }
+    expect((await repo.exerciseTypes()).length, 3);
+  });
+
+  test('export uses exercise names and omits empty fields', () async {
+    await seedLogs(repo);
+    final data = jsonDecode(await exportJson(repo)) as Map<String, dynamic>;
+    expect(data['app'], 'rep_ledger');
+    expect(data['formatVersion'], backupFormatVersion);
+    final logs = (data['logs'] as List).cast<Map<String, dynamic>>();
+    expect(logs.first, {
+      'exercise': 'Dumbbell curls',
+      'performedAt': DateTime(2026, 11, 16, 9, 0, 12).toUtc().toIso8601String(),
+      'reps': 10,
+      'weightKg': 12.5,
+    });
+    expect(logs.last.containsKey('reps'), isFalse);
+    expect(logs.last['durationSeconds'], 30);
+  });
 }
