@@ -208,4 +208,106 @@ void main() {
     expect(logs.last.containsKey('reps'), isFalse);
     expect(logs.last['durationSeconds'], 30);
   });
+
+  group('reminders', () {
+    Future<Reminder> seedReminder(LedgerRepository r) async => r.saveReminder(
+      Reminder(
+        exerciseTypeId: (await typeNamed(r, 'Push ups')).id!,
+        hour: 11,
+        minute: 0,
+        days: 0x15,
+        reps: 15,
+      ),
+    );
+
+    test('export lists reminders under their exercise', () async {
+      await seedReminder(repo);
+      final data = jsonDecode(await exportJson(repo)) as Map;
+      expect(data['formatVersion'], 2);
+      final push = (data['exerciseTypes'] as List).firstWhere(
+        (t) => t['name'] == 'Push ups',
+      );
+      expect(push['reminders'], [
+        {'hour': 11, 'minute': 0, 'days': 0x15, 'reps': 15},
+      ]);
+      final curls = (data['exerciseTypes'] as List).firstWhere(
+        (t) => t['name'] == 'Dumbbell curls',
+      );
+      expect(curls.containsKey('reminders'), isFalse);
+    });
+
+    test('replace import round-trips reminders', () async {
+      await seedReminder(repo);
+      final json = await exportJson(repo);
+      final other = await newSeparateTestRepo();
+      addTearDown(other.dispose);
+      await importJson(other, json, ImportMode.replace);
+
+      final r = (await other.reminders()).single;
+      expect(r.exerciseTypeId, (await typeNamed(other, 'Push ups')).id);
+      expect((r.hour, r.minute, r.days, r.reps), (11, 0, 0x15, 15));
+    });
+
+    test('merging the same file twice adds reminders once', () async {
+      await seedReminder(repo);
+      final json = await exportJson(repo);
+      final other = await newSeparateTestRepo();
+      addTearDown(other.dispose);
+      await importJson(other, json, ImportMode.merge);
+      await importJson(other, json, ImportMode.merge);
+      expect((await other.reminders()).length, 1);
+      // And merging back into the source adds nothing.
+      await importJson(repo, json, ImportMode.merge);
+      expect((await repo.reminders()).length, 1);
+    });
+
+    test('a version 1 file without reminders still imports', () async {
+      final r = await importJson(
+        repo,
+        jsonEncode({
+          'app': 'rep_ledger',
+          'formatVersion': 1,
+          'exerciseTypes': [
+            {'name': 'Squats', 'kind': 'reps'},
+          ],
+          'logs': [],
+        }),
+        ImportMode.merge,
+      );
+      expect(r.typesAdded, 1);
+      expect(await repo.reminders(), isEmpty);
+    });
+
+    test('rejects reminders with bad days or times', () async {
+      for (final bad in [
+        {'hour': 11, 'minute': 0, 'days': 0, 'reps': 5},
+        {'hour': 11, 'minute': 0, 'days': 128, 'reps': 5},
+        {'hour': 24, 'minute': 0, 'days': 1, 'reps': 5},
+        {'hour': 11, 'minute': 60, 'days': 1, 'reps': 5},
+        {'hour': '11', 'minute': 0, 'days': 1, 'reps': 5},
+      ]) {
+        await expectLater(
+          importJson(
+            repo,
+            jsonEncode({
+              'app': 'rep_ledger',
+              'formatVersion': 2,
+              'exerciseTypes': [
+                {
+                  'name': 'Push ups',
+                  'kind': 'reps',
+                  'reminders': [bad],
+                },
+              ],
+              'logs': [],
+            }),
+            ImportMode.merge,
+          ),
+          throwsFormatException,
+          reason: '$bad',
+        );
+      }
+      expect(await repo.reminders(), isEmpty);
+    });
+  });
 }

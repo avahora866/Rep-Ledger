@@ -37,6 +37,9 @@ dependencies:
   sqflite: ^2.4.6
   file_picker: ^13.3.3
   intl: ^0.20.3
+  flutter_local_notifications: ^23.2.0
+  timezone: ^0.11.2
+  flutter_timezone: ^5.1.1
 
 dev_dependencies:
   flutter_test:

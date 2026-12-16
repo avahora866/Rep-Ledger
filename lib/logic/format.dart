@@ -54,3 +54,28 @@ String describeGroupTotal(LogGroup g) {
 /// A goal in its exercise's unit, e.g. "50 reps" or "1m".
 String describeGoal(ExerciseKind kind, int goal) =>
     kind == ExerciseKind.timed ? formatDuration(goal) : '$goal reps';
+
+/// A reminder's amount, e.g. "15 reps", "10 reps × 12.5 kg" or "1m 30s".
+String describeReminderAmount(ExerciseKind kind, Reminder r) {
+  switch (kind) {
+    case ExerciseKind.reps:
+      return '${r.reps ?? 0} reps';
+    case ExerciseKind.weighted:
+      return '${r.reps ?? 0} reps × ${formatWeight(r.weightKg ?? 0)}';
+    case ExerciseKind.timed:
+      return formatDuration(r.durationSeconds ?? 0);
+  }
+}
+
+const _dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/// A reminder's weekday mask, e.g. "Every day", "Weekdays" or "Mon, Wed, Fri".
+String describeDays(int days) {
+  if (days == Reminder.allDays) return 'Every day';
+  if (days == 0x1f) return 'Weekdays';
+  if (days == 0x60) return 'Weekends';
+  return [
+    for (var i = 0; i < 7; i++)
+      if (days & (1 << i) != 0) _dayNames[i],
+  ].join(', ');
+}

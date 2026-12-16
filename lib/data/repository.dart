@@ -3,7 +3,21 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models.dart';
 
-const _schemaVersion = 2;
+const _schemaVersion = 3;
+
+const _createReminders = '''
+  CREATE TABLE reminders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    exercise_type_id INTEGER NOT NULL
+      REFERENCES exercise_types(id) ON DELETE CASCADE,
+    hour INTEGER NOT NULL,
+    minute INTEGER NOT NULL,
+    days INTEGER NOT NULL,
+    reps INTEGER,
+    weight_kg REAL,
+    duration_seconds INTEGER
+  )
+''';
 
 Future<void> _createSchema(Database db, int version) async {
   await db.execute('''
@@ -30,6 +44,7 @@ Future<void> _createSchema(Database db, int version) async {
   await db.execute(
     'CREATE INDEX idx_logs_type ON logs(exercise_type_id, performed_at)',
   );
+  await db.execute(_createReminders);
 
   // Starter exercises so the app is usable straight away.
   for (final t in const [
@@ -48,13 +63,23 @@ Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
     // v2: optional daily goal per exercise. Existing exercises get no goal.
     await db.execute('ALTER TABLE exercise_types ADD COLUMN goal INTEGER');
   }
+  if (oldVersion < 3) {
+    // v3: per-exercise reminders.
+    await db.execute(_createReminders);
+  }
 }
 
 /// Opens the SQLite database. Pass [factory] / [path] to use an alternative
 /// (e.g. in-memory FFI database in tests).
+///
+/// By default sqflite hands every caller (in any isolate of the process) the
+/// same connection, so closing it closes it for everyone. Code that opens a
+/// short-lived connection next to the app's (the notification handler) must
+/// pass `singleInstance: false`.
 Future<Database> openLedgerDatabase({
   DatabaseFactory? factory,
   String? path,
+  bool singleInstance = true,
 }) async {
   final f = factory ?? databaseFactory;
   final dbPath = path ?? '${await f.getDatabasesPath()}/rep_ledger.db';
@@ -65,6 +90,7 @@ Future<Database> openLedgerDatabase({
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: _createSchema,
       onUpgrade: _upgradeSchema,
+      singleInstance: singleInstance,
     ),
   );
 }
@@ -83,6 +109,22 @@ class LedgerRepository extends ChangeNotifier {
 
   final Database db;
 
+  /// Fires when anything reminder schedules depend on changes: reminders,
+  /// exercises (names, kinds, archiving) or a bulk import. Log writes don't
+  /// fire it.
+  final reminderInputs = _Signal();
+
+  void _changed({bool reminders = false}) {
+    notifyListeners();
+    if (reminders) reminderInputs.fire();
+  }
+
+  @override
+  void dispose() {
+    reminderInputs.dispose();
+    super.dispose();
+  }
+
   // ---- Exercise types ----
 
   Future<List<ExerciseType>> exerciseTypes({
@@ -94,6 +136,15 @@ class LedgerRepository extends ChangeNotifier {
       orderBy: 'name COLLATE NOCASE',
     );
     return rows.map(ExerciseType.fromRow).toList();
+  }
+
+  Future<ExerciseType?> exerciseType(int id) async {
+    final rows = await db.query(
+      'exercise_types',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    return rows.isEmpty ? null : ExerciseType.fromRow(rows.first);
   }
 
   Future<ExerciseType> saveExerciseType(ExerciseType type) async {
@@ -127,7 +178,7 @@ class LedgerRepository extends ChangeNotifier {
       );
       saved = cleaned;
     }
-    notifyListeners();
+    _changed(reminders: true);
     return saved;
   }
 
@@ -145,7 +196,7 @@ class LedgerRepository extends ChangeNotifier {
       throw StateError('Exercise has logs; archive it instead');
     }
     await db.delete('exercise_types', where: 'id = ?', whereArgs: [typeId]);
-    notifyListeners();
+    _changed(reminders: true);
   }
 
   // ---- Logs ----
@@ -223,6 +274,46 @@ class LedgerRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---- Reminders ----
+
+  /// All reminders, or one exercise's, earliest time of day first.
+  Future<List<Reminder>> reminders({int? typeId}) async {
+    final rows = await db.query(
+      'reminders',
+      where: typeId == null ? null : 'exercise_type_id = ?',
+      whereArgs: typeId == null ? null : [typeId],
+      orderBy: 'hour, minute, id',
+    );
+    return rows.map(Reminder.fromRow).toList();
+  }
+
+  Future<Reminder> saveReminder(Reminder r) async {
+    late final Reminder saved;
+    if (r.id == null) {
+      final id = await db.insert('reminders', r.toRow());
+      saved = Reminder.fromRow({...r.toRow(), 'id': id});
+    } else {
+      await db.update(
+        'reminders',
+        r.toRow(),
+        where: 'id = ?',
+        whereArgs: [r.id],
+      );
+      saved = r;
+    }
+    _changed(reminders: true);
+    return saved;
+  }
+
+  Future<void> deleteReminder(int id) async {
+    await db.delete('reminders', where: 'id = ?', whereArgs: [id]);
+    _changed(reminders: true);
+  }
+
   /// Lets bulk operations (import) signal a refresh once at the end.
-  void notifyChanged() => notifyListeners();
+  void notifyChanged() => _changed(reminders: true);
+}
+
+class _Signal extends ChangeNotifier {
+  void fire() => notifyListeners();
 }

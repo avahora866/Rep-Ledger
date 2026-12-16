@@ -42,6 +42,31 @@ void main() {
     expect(find.text('Today'), findsOneWidget);
   });
 
+  testWidgets('logs written outside the app show up on resume', (tester) async {
+    fakeNow = DateTime.now();
+    await start(tester);
+    final pushUps = (await tester.runAsync(
+      repo.exerciseTypes,
+    ))!.firstWhere((t) => t.name == 'Push ups');
+
+    // A reminder's Done button writes from another isolate: straight to the
+    // database, without this repository noticing.
+    await tester.runAsync(
+      () => repo.db.insert('logs', {
+        'exercise_type_id': pushUps.id,
+        'performed_at': DateTime.now().millisecondsSinceEpoch,
+        'reps': 15,
+      }),
+    );
+    await settle(tester);
+    expect(find.text('Push ups'), findsNothing);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(tester);
+    expect(find.text('Push ups'), findsOneWidget);
+  });
+
   testWidgets('"Today" rolls over at midnight while the app stays open', (
     tester,
   ) async {

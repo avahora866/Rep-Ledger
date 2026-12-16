@@ -59,6 +59,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      // A reminder's Done button may have logged a set from a background
+      // isolate while we were away; reload so it shows, and reschedule.
+      widget.repo.notifyChanged();
       setState(() {});
       _scheduleMidnightRebuild();
     }
