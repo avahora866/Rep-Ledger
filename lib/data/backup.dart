@@ -5,7 +5,8 @@ import 'package:sqflite/sqflite.dart';
 import '../models.dart';
 import 'repository.dart';
 
-const backupFormatVersion = 1;
+/// 1: exercises and logs. 2: adds `reminders` under each exercise.
+const backupFormatVersion = 2;
 
 enum ImportMode {
   /// Keep existing data; add new exercises and logs, skipping exact duplicates.
@@ -32,6 +33,10 @@ Future<String> exportJson(LedgerRepository repo) async {
   final types = await repo.exerciseTypes();
   final namesById = {for (final t in types) t.id!: t.name};
   final logRows = await repo.db.query('logs', orderBy: 'performed_at, id');
+  final remindersByType = <int, List<Reminder>>{};
+  for (final r in await repo.reminders()) {
+    remindersByType.putIfAbsent(r.exerciseTypeId, () => []).add(r);
+  }
   final logs = logRows.map(LogEntry.fromRow);
 
   final data = {
@@ -45,6 +50,8 @@ Future<String> exportJson(LedgerRepository repo) async {
           'kind': t.kind.dbValue,
           'archived': t.archived,
           if (t.goal != null) 'goal': t.goal,
+          if (remindersByType[t.id] case final rs?)
+            'reminders': [for (final r in rs) _reminderJson(r)],
         },
     ],
     'logs': [
@@ -59,6 +66,35 @@ Future<String> exportJson(LedgerRepository repo) async {
     ],
   };
   return const JsonEncoder.withIndent('  ').convert(data);
+}
+
+Map<String, Object?> _reminderJson(Reminder r) => {
+  'hour': r.hour,
+  'minute': r.minute,
+  'days': r.days,
+  'reps': ?r.reps,
+  'weightKg': ?r.weightKg,
+  'durationSeconds': ?r.durationSeconds,
+};
+
+/// A reminder from the file, not yet tied to an exercise id.
+Reminder _parseReminder(Object? raw, String exercise) {
+  bool intIn(Object? v, int lo, int hi) => v is int && v >= lo && v <= hi;
+  if (raw is! Map ||
+      !intIn(raw['hour'], 0, 23) ||
+      !intIn(raw['minute'], 0, 59) ||
+      !intIn(raw['days'], 1, Reminder.allDays)) {
+    throw FormatException('Invalid reminder for "$exercise"');
+  }
+  return Reminder(
+    exerciseTypeId: 0,
+    hour: raw['hour'] as int,
+    minute: raw['minute'] as int,
+    days: raw['days'] as int,
+    reps: (raw['reps'] as num?)?.toInt(),
+    weightKg: (raw['weightKg'] as num?)?.toDouble(),
+    durationSeconds: (raw['durationSeconds'] as num?)?.toInt(),
+  );
 }
 
 class _ParsedLog {
@@ -98,6 +134,7 @@ Future<ImportResult> importJson(
   }
 
   final fileTypes = <String, ExerciseType>{}; // lower-case name -> type
+  final fileReminders = <String, List<Reminder>>{}; // lower-case name
   for (final raw in (decoded['exerciseTypes'] as List? ?? const [])) {
     if (raw is! Map || raw['name'] is! String || raw['kind'] is! String) {
       throw const FormatException('Invalid exercise entry in file');
@@ -113,6 +150,10 @@ Future<ImportResult> importJson(
         _ => null,
       },
     );
+    fileReminders[name.toLowerCase()] = [
+      for (final r in (raw['reminders'] as List? ?? const []))
+        _parseReminder(r, name),
+    ];
   }
 
   final logs = <_ParsedLog>[];
@@ -145,6 +186,7 @@ Future<ImportResult> importJson(
 
   await repo.db.transaction((txn) async {
     if (mode == ImportMode.replace) {
+      await txn.delete('reminders');
       await txn.delete('logs');
       await txn.delete('exercise_types');
     }
@@ -170,6 +212,31 @@ Future<ImportResult> importJson(
         entry.value.toRow(),
       );
       typesAdded++;
+    }
+
+    for (final MapEntry(key: name, value: reminders) in fileReminders.entries) {
+      final typeId = idByName[name]!;
+      for (final r in reminders) {
+        if (mode == ImportMode.merge) {
+          final dup = await txn.rawQuery(
+            'SELECT 1 FROM reminders WHERE exercise_type_id = ? AND hour = ? '
+            'AND minute = ? AND days = ? AND reps IS ? AND weight_kg IS ? '
+            'AND duration_seconds IS ? LIMIT 1',
+            [
+              typeId,
+              r.hour,
+              r.minute,
+              r.days,
+              r.reps,
+              r.weightKg,
+              r.durationSeconds,
+            ],
+          );
+          if (dup.isNotEmpty) continue;
+        }
+        final row = r.toRow()..['exercise_type_id'] = typeId;
+        await txn.insert('reminders', row);
+      }
     }
 
     for (final l in logs) {

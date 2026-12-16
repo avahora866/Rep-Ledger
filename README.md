@@ -24,13 +24,21 @@ who wants a fast, offline, no-account way to record sets during the day
 - **Daily goals**: optionally give an exercise a daily goal (e.g. 50 reps or
   a 1 minute plank) in the config screen. Its section on the day view turns
   blue at half the goal and green once it's reached.
+- **Reminders**: give an exercise reminders, each with a time, the weekdays
+  it repeats on (e.g. Mon, Wed, Fri) and an amount (reps, reps + weight, or a
+  duration). Set them up from the exercise's menu → **Reminders** in the
+  config screen. For example, a 45 push up goal can be three reminders of
+  15. At each time a phone notification appears with **Done** (logs that
+  amount, even with the app closed) and **Skip** (logs nothing). It stays
+  until you press one of them; Android 14+ still lets you swipe it away,
+  which logs nothing. Reminders of archived exercises don't fire.
 - **Edit / delete**: tap an entry to edit it; long-press to delete (with undo).
   The edit sheet also has a Delete button (no undo).
 - **Config screen** (⚙): add, rename, archive or delete exercise types.
   Names are unique, ignoring case. Archived exercises keep their history but
   are hidden from the log picker. Only exercises with no logs can be deleted.
   An exercise's measurement kind is locked once it has logs.
-- **Import / export**: a JSON file containing all exercises and logs. Logs
+- **Import / export**: a JSON file containing all exercises, reminders and logs. Logs
   refer to exercises by name, so files move between installs. Import checks
   the whole file before writing anything and applies it in one transaction.
   It can *merge* (adds new exercises and logs, skips exact duplicates, and
@@ -46,6 +54,9 @@ Hamstring stretch.
 - [`sqflite`](https://pub.dev/packages/sqflite) for storage
 - [`file_picker`](https://pub.dev/packages/file_picker) for import/export files
 - [`intl`](https://pub.dev/packages/intl) for date formatting
+- [`flutter_local_notifications`](https://pub.dev/packages/flutter_local_notifications),
+  [`timezone`](https://pub.dev/packages/timezone) and
+  [`flutter_timezone`](https://pub.dev/packages/flutter_timezone) for reminders
 - Tests: `flutter_test` plus `sqflite_common_ffi` (in-memory SQLite on the host)
 
 ## Code layout
@@ -53,11 +64,14 @@ Hamstring stretch.
 | Path | Purpose |
 | --- | --- |
 | `lib/main.dart` | Opens the database and starts the app |
-| `lib/models.dart` | `ExerciseType`, `LogEntry`, `ExerciseKind` |
+| `lib/models.dart` | `ExerciseType`, `LogEntry`, `ExerciseKind`, `Reminder` |
 | `lib/data/repository.dart` | SQLite schema, migrations and all reads/writes (`LedgerRepository`, a `ChangeNotifier` that screens listen to) |
 | `lib/data/backup.dart` | JSON import/export |
 | `lib/logic/grouping.dart` | Per-exercise grouping, totals and goal status |
 | `lib/logic/format.dart` | Display strings |
+| `lib/notifications/reminder_scheduler.dart` | Builds weekly schedules from reminders; handles Done |
+| `lib/notifications/local_notifications.dart` | `flutter_local_notifications` setup, permissions, background Done handler |
+| `lib/ui/reminders_screen.dart` | One exercise's reminders: add, edit, delete |
 | `lib/ui/home_screen.dart` | App bar, day paging, Log button |
 | `lib/ui/day_view.dart` | One day's grouped logs |
 | `lib/ui/log_sheet.dart` | Add / edit log bottom sheet |
@@ -66,8 +80,9 @@ Hamstring stretch.
 | `test/` | Unit and widget tests |
 
 The database file is `rep_ledger.db` in the platform's databases directory.
-The schema is at version 2 (v2 added the optional `goal` column), and older
-databases are upgraded in place.
+The schema is at version 3 (v2 added the optional `goal` column, v3 the
+`reminders` table), and older databases are upgraded in place. Export files
+are format version 2 (adds reminders); version 1 files still import.
 
 ## Setup and running
 
@@ -90,6 +105,13 @@ flutter build apk --release
 
 There is no configuration: no environment variables, API keys or accounts.
 All data stays on the device.
+
+Reminders need two Android permissions. **Notifications** is asked for
+the first time the app starts with reminders set up, or after you save
+your first reminder. **Alarms & reminders**, which lets reminders fire at
+the exact minute, opens its settings page after you save a reminder if it
+isn't allowed yet. Without it, Android may deliver reminders a few minutes
+late. The Android build needs compile SDK 37 (AGP 9.1.1, Gradle 9.3.1).
 
 ## Tests
 
@@ -118,3 +140,7 @@ dart format --output=none --set-exit-if-changed lib test
 - Import checks the file's structure but not its values: negative or zero
   reps, or a weight on a reps-only exercise, are imported as they are.
 - No history or progress view across days, beyond paging day by day.
+- Some phone makers (e.g. Xiaomi, Huawei) stop background apps aggressively,
+  which can delay or drop reminders; see https://dontkillmyapp.com.
+- A log added from a reminder's Done button shows up in an open day view
+  when you return to the app.
