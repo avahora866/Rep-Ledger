@@ -66,3 +66,16 @@ String describeReminderAmount(ExerciseKind kind, Reminder r) {
       return formatDuration(r.durationSeconds ?? 0);
   }
 }
+
+const _dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/// A reminder's weekday mask, e.g. "Every day", "Weekdays" or "Mon, Wed, Fri".
+String describeDays(int days) {
+  if (days == Reminder.allDays) return 'Every day';
+  if (days == 0x1f) return 'Weekdays';
+  if (days == 0x60) return 'Weekends';
+  return [
+    for (var i = 0; i < 7; i++)
+      if (days & (1 << i) != 0) _dayNames[i],
+  ].join(', ');
+}

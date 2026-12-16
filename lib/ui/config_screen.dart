@@ -9,6 +9,7 @@ import '../data/backup.dart';
 import '../data/repository.dart';
 import '../logic/format.dart';
 import '../models.dart';
+import 'reminders_screen.dart';
 
 class ConfigScreen extends StatefulWidget {
   const ConfigScreen({super.key, required this.repo});
@@ -21,6 +22,7 @@ class ConfigScreen extends StatefulWidget {
 
 class _ConfigScreenState extends State<ConfigScreen> {
   List<ExerciseType>? _types;
+  Map<int, int> _reminderCounts = const {};
 
   LedgerRepository get repo => widget.repo;
 
@@ -39,7 +41,16 @@ class _ConfigScreenState extends State<ConfigScreen> {
 
   Future<void> _load() async {
     final types = await repo.exerciseTypes();
-    if (mounted) setState(() => _types = types);
+    final counts = <int, int>{};
+    for (final r in await repo.reminders()) {
+      counts.update(r.exerciseTypeId, (n) => n + 1, ifAbsent: () => 1);
+    }
+    if (mounted) {
+      setState(() {
+        _types = types;
+        _reminderCounts = counts;
+      });
+    }
   }
 
   void _toast(String message) {
@@ -209,6 +220,15 @@ class _ConfigScreenState extends State<ConfigScreen> {
     );
   }
 
+  String _subtitle(ExerciseType t) {
+    final n = _reminderCounts[t.id] ?? 0;
+    return [
+      t.kind.label,
+      if (t.goal != null) 'Goal: ${describeGoal(t.kind, t.goal!)}/day',
+      if (n > 0) '$n reminder${n == 1 ? '' : 's'}',
+    ].join(' · ');
+  }
+
   Widget _typeTile(ExerciseType t) {
     return ListTile(
       title: Text(
@@ -217,15 +237,17 @@ class _ConfigScreenState extends State<ConfigScreen> {
             ? TextStyle(color: Theme.of(context).disabledColor)
             : null,
       ),
-      subtitle: Text(
-        t.goal == null
-            ? t.kind.label
-            : '${t.kind.label} · Goal: ${describeGoal(t.kind, t.goal!)}/day',
-      ),
+      subtitle: Text(_subtitle(t)),
       onTap: () => showExerciseTypeDialog(context, repo: repo, existing: t),
       trailing: PopupMenuButton<String>(
         onSelected: (action) {
           switch (action) {
+            case 'reminders':
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => RemindersScreen(repo: repo, type: t),
+                ),
+              );
             case 'archive':
               repo.saveExerciseType(t.copyWith(archived: !t.archived));
             case 'delete':
@@ -233,6 +255,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
           }
         },
         itemBuilder: (_) => [
+          const PopupMenuItem(value: 'reminders', child: Text('Reminders')),
           PopupMenuItem(
             value: 'archive',
             child: Text(t.archived ? 'Unarchive' : 'Archive'),
