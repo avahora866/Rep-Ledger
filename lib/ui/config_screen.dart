@@ -268,14 +268,18 @@ class _ConfigScreenState extends State<ConfigScreen> {
 }
 
 /// Add or edit an exercise type. The measurement kind is locked once the
-/// exercise has logs, since changing it would make old logs meaningless.
+/// exercise has logs or reminders, since changing it would make their
+/// amounts meaningless.
 Future<void> showExerciseTypeDialog(
   BuildContext context, {
   required LedgerRepository repo,
   ExerciseType? existing,
 }) async {
+  // Reminders store amounts in the kind's unit, so they lock it too.
   final hasLogs =
-      existing != null && await repo.logCountForType(existing.id!) > 0;
+      existing != null &&
+      (await repo.logCountForType(existing.id!) > 0 ||
+          (await repo.reminders(typeId: existing.id)).isNotEmpty);
   if (!context.mounted) return;
   await showDialog<void>(
     context: context,
@@ -424,7 +428,7 @@ class _ExerciseTypeDialogState extends State<_ExerciseTypeDialog> {
             ),
             if (widget.kindLocked)
               Text(
-                'Can\'t change how it\'s measured once it has logs.',
+                'Can\'t change how it\'s measured while it has logs or reminders.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             const SizedBox(height: 16),

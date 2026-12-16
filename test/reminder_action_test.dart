@@ -94,4 +94,24 @@ void main() {
     expect(l[1].durationSeconds, 45);
     expect(l[1].reps, isNull);
   });
+
+  test("done logs nothing when the amount doesn't fit the kind", () async {
+    // E.g. a reps reminder whose exercise is now timed.
+    for (final (name, p) in [
+      ('Hamstring stretch', (int id) => ReminderPayload(typeId: id, reps: 15)),
+      (
+        'Push ups',
+        (int id) => ReminderPayload(typeId: id, durationSeconds: 30),
+      ),
+      ('Push ups', (int id) => ReminderPayload(typeId: id, reps: 0)),
+      ('Dumbbell curls', (int id) => ReminderPayload(typeId: id, reps: 10)),
+    ]) {
+      expect(
+        await act(reminderActionDone, p(types[name]!.id!)),
+        isFalse,
+        reason: name,
+      );
+    }
+    expect(await logs(), isEmpty);
+  });
 }

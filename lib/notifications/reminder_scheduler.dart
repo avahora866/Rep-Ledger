@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import 'package:sqflite/sqflite.dart';
+
 import '../data/repository.dart';
 import '../logic/format.dart';
 import '../models.dart';
@@ -151,6 +153,13 @@ Future<bool> handleReminderAction(
   if (p == null) return false;
   final type = await repo.exerciseType(p.typeId);
   if (type == null) return false;
+  // The amount must fit the exercise as it is now, or the log would be empty.
+  final fits = switch (type.kind) {
+    ExerciseKind.reps => (p.reps ?? 0) > 0,
+    ExerciseKind.weighted => (p.reps ?? 0) > 0 && p.weightKg != null,
+    ExerciseKind.timed => (p.durationSeconds ?? 0) > 0,
+  };
+  if (!fits) return false;
   await repo.saveLog(
     LogEntry(
       exerciseTypeId: type.id!,
@@ -163,4 +172,31 @@ Future<bool> handleReminderAction(
     ),
   );
   return true;
+}
+
+/// Runs [handleReminderAction] on a database connection of its own, for the
+/// notification's background isolate, then closes that connection.
+Future<bool> logReminderActionWithOwnConnection({
+  required String? actionId,
+  required String? payload,
+  DatabaseFactory? factory,
+  String? path,
+}) async {
+  if (actionId != reminderActionDone) return false;
+  // A private connection: the shared one may be the app's, and closing it
+  // would break the app until restart.
+  final db = await openLedgerDatabase(
+    factory: factory,
+    path: path,
+    singleInstance: false,
+  );
+  try {
+    return await handleReminderAction(
+      LedgerRepository(db),
+      actionId: actionId,
+      payload: payload,
+    );
+  } finally {
+    await db.close();
+  }
 }

@@ -71,9 +71,15 @@ Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
 
 /// Opens the SQLite database. Pass [factory] / [path] to use an alternative
 /// (e.g. in-memory FFI database in tests).
+///
+/// By default sqflite hands every caller (in any isolate of the process) the
+/// same connection, so closing it closes it for everyone. Code that opens a
+/// short-lived connection next to the app's (the notification handler) must
+/// pass `singleInstance: false`.
 Future<Database> openLedgerDatabase({
   DatabaseFactory? factory,
   String? path,
+  bool singleInstance = true,
 }) async {
   final f = factory ?? databaseFactory;
   final dbPath = path ?? '${await f.getDatabasesPath()}/rep_ledger.db';
@@ -84,6 +90,7 @@ Future<Database> openLedgerDatabase({
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: _createSchema,
       onUpgrade: _upgradeSchema,
+      singleInstance: singleInstance,
     ),
   );
 }

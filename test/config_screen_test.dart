@@ -128,7 +128,36 @@ void main() {
     await logOnce(tester, await type(tester, 'Push ups'));
     await tester.tap(find.text('Push ups'));
     await settle(tester);
-    expect(find.textContaining('once it has logs'), findsOneWidget);
+    expect(find.textContaining('has logs or reminders'), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Duration'),
+      ),
+    );
+    await tester.tap(find.text('Save'));
+    await settle(tester);
+    expect((await type(tester, 'Push ups')).kind, ExerciseKind.reps);
+  });
+
+  testWidgets('kind is locked while an exercise has reminders', (tester) async {
+    await start(tester);
+    final pushUps = await type(tester, 'Push ups');
+    await tester.runAsync(
+      () => repo.saveReminder(
+        Reminder(
+          exerciseTypeId: pushUps.id!,
+          hour: 11,
+          minute: 0,
+          days: 1,
+          reps: 15,
+        ),
+      ),
+    );
+    await tester.tap(find.text('Push ups'));
+    await settle(tester);
+    expect(find.textContaining('has logs or reminders'), findsOneWidget);
 
     await tester.tap(
       find.descendant(

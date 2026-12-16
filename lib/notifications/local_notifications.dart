@@ -39,16 +39,10 @@ const _details = NotificationDetails(
 Future<void> onReminderActionInBackground(NotificationResponse r) async {
   if (r.actionId != reminderActionDone) return;
   DartPluginRegistrant.ensureInitialized();
-  final db = await openLedgerDatabase();
-  try {
-    await handleReminderAction(
-      LedgerRepository(db),
-      actionId: r.actionId,
-      payload: r.payload,
-    );
-  } finally {
-    await db.close();
-  }
+  await logReminderActionWithOwnConnection(
+    actionId: r.actionId,
+    payload: r.payload,
+  );
 }
 
 /// The next [weekday] (1 = Monday) at [hour]:[minute] in the local zone,
