@@ -137,3 +137,105 @@ class LogEntry {
     'duration_seconds': durationSeconds,
   };
 }
+
+/// A daily-or-weekly prompt to do a set amount of an exercise.
+///
+/// [days] is a bitmask of weekdays: Monday = bit 0 … Sunday = bit 6, so
+/// Mon/Wed/Fri is `0x15`. Amount fields follow the exercise's kind like
+/// [LogEntry]: [reps] (+ [weightKg]) or [durationSeconds].
+class Reminder {
+  const Reminder({
+    this.id,
+    required this.exerciseTypeId,
+    required this.hour,
+    required this.minute,
+    required this.days,
+    this.reps,
+    this.weightKg,
+    this.durationSeconds,
+  });
+
+  static const allDays = 0x7f;
+
+  final int? id;
+  final int exerciseTypeId;
+  final int hour;
+  final int minute;
+  final int days;
+  final int? reps;
+  final double? weightKg;
+  final int? durationSeconds;
+
+  /// [weekday] uses [DateTime.monday] (1) … [DateTime.sunday] (7).
+  bool firesOn(int weekday) => days & (1 << (weekday - 1)) != 0;
+
+  /// The weekdays it fires on, Monday first.
+  List<int> get weekdays => [
+    for (var d = DateTime.monday; d <= DateTime.sunday; d++)
+      if (firesOn(d)) d,
+  ];
+
+  Reminder copyWith({
+    int? hour,
+    int? minute,
+    int? days,
+    int? reps,
+    double? weightKg,
+    int? durationSeconds,
+  }) => Reminder(
+    id: id,
+    exerciseTypeId: exerciseTypeId,
+    hour: hour ?? this.hour,
+    minute: minute ?? this.minute,
+    days: days ?? this.days,
+    reps: reps ?? this.reps,
+    weightKg: weightKg ?? this.weightKg,
+    durationSeconds: durationSeconds ?? this.durationSeconds,
+  );
+
+  factory Reminder.fromRow(Map<String, Object?> row) => Reminder(
+    id: row['id'] as int,
+    exerciseTypeId: row['exercise_type_id'] as int,
+    hour: row['hour'] as int,
+    minute: row['minute'] as int,
+    days: row['days'] as int,
+    reps: row['reps'] as int?,
+    weightKg: (row['weight_kg'] as num?)?.toDouble(),
+    durationSeconds: row['duration_seconds'] as int?,
+  );
+
+  Map<String, Object?> toRow() => {
+    if (id != null) 'id': id,
+    'exercise_type_id': exerciseTypeId,
+    'hour': hour,
+    'minute': minute,
+    'days': days,
+    'reps': reps,
+    'weight_kg': weightKg,
+    'duration_seconds': durationSeconds,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is Reminder &&
+      other.id == id &&
+      other.exerciseTypeId == exerciseTypeId &&
+      other.hour == hour &&
+      other.minute == minute &&
+      other.days == days &&
+      other.reps == reps &&
+      other.weightKg == weightKg &&
+      other.durationSeconds == durationSeconds;
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    exerciseTypeId,
+    hour,
+    minute,
+    days,
+    reps,
+    weightKg,
+    durationSeconds,
+  );
+}

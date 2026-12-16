@@ -3,7 +3,21 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models.dart';
 
-const _schemaVersion = 2;
+const _schemaVersion = 3;
+
+const _createReminders = '''
+  CREATE TABLE reminders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    exercise_type_id INTEGER NOT NULL
+      REFERENCES exercise_types(id) ON DELETE CASCADE,
+    hour INTEGER NOT NULL,
+    minute INTEGER NOT NULL,
+    days INTEGER NOT NULL,
+    reps INTEGER,
+    weight_kg REAL,
+    duration_seconds INTEGER
+  )
+''';
 
 Future<void> _createSchema(Database db, int version) async {
   await db.execute('''
@@ -30,6 +44,7 @@ Future<void> _createSchema(Database db, int version) async {
   await db.execute(
     'CREATE INDEX idx_logs_type ON logs(exercise_type_id, performed_at)',
   );
+  await db.execute(_createReminders);
 
   // Starter exercises so the app is usable straight away.
   for (final t in const [
@@ -47,6 +62,10 @@ Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
   if (oldVersion < 2) {
     // v2: optional daily goal per exercise. Existing exercises get no goal.
     await db.execute('ALTER TABLE exercise_types ADD COLUMN goal INTEGER');
+  }
+  if (oldVersion < 3) {
+    // v3: per-exercise reminders.
+    await db.execute(_createReminders);
   }
 }
 
@@ -94,6 +113,15 @@ class LedgerRepository extends ChangeNotifier {
       orderBy: 'name COLLATE NOCASE',
     );
     return rows.map(ExerciseType.fromRow).toList();
+  }
+
+  Future<ExerciseType?> exerciseType(int id) async {
+    final rows = await db.query(
+      'exercise_types',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    return rows.isEmpty ? null : ExerciseType.fromRow(rows.first);
   }
 
   Future<ExerciseType> saveExerciseType(ExerciseType type) async {
@@ -220,6 +248,42 @@ class LedgerRepository extends ChangeNotifier {
 
   Future<void> deleteLog(int id) async {
     await db.delete('logs', where: 'id = ?', whereArgs: [id]);
+    notifyListeners();
+  }
+
+  // ---- Reminders ----
+
+  /// All reminders, or one exercise's, earliest time of day first.
+  Future<List<Reminder>> reminders({int? typeId}) async {
+    final rows = await db.query(
+      'reminders',
+      where: typeId == null ? null : 'exercise_type_id = ?',
+      whereArgs: typeId == null ? null : [typeId],
+      orderBy: 'hour, minute, id',
+    );
+    return rows.map(Reminder.fromRow).toList();
+  }
+
+  Future<Reminder> saveReminder(Reminder r) async {
+    late final Reminder saved;
+    if (r.id == null) {
+      final id = await db.insert('reminders', r.toRow());
+      saved = Reminder.fromRow({...r.toRow(), 'id': id});
+    } else {
+      await db.update(
+        'reminders',
+        r.toRow(),
+        where: 'id = ?',
+        whereArgs: [r.id],
+      );
+      saved = r;
+    }
+    notifyListeners();
+    return saved;
+  }
+
+  Future<void> deleteReminder(int id) async {
+    await db.delete('reminders', where: 'id = ?', whereArgs: [id]);
     notifyListeners();
   }
 
