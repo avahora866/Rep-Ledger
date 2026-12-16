@@ -1,12 +1,23 @@
 import 'package:flutter/material.dart';
 
 import 'data/repository.dart';
+import 'notifications/local_notifications.dart';
 import 'ui/home_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final db = await openLedgerDatabase();
-  runApp(RepLedgerApp(repo: LedgerRepository(db)));
+  final repo = LedgerRepository(db);
+  runApp(RepLedgerApp(repo: repo));
+  try {
+    final scheduler = await initNotifications(repo);
+    scheduler
+      ?..watch()
+      ..requestReschedule();
+  } catch (e, st) {
+    // Reminders are a bonus; never stop the app from starting.
+    debugPrint('Notification setup failed: $e\n$st');
+  }
 }
 
 class RepLedgerApp extends StatelessWidget {

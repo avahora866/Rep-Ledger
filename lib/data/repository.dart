@@ -102,6 +102,22 @@ class LedgerRepository extends ChangeNotifier {
 
   final Database db;
 
+  /// Fires when anything reminder schedules depend on changes: reminders,
+  /// exercises (names, kinds, archiving) or a bulk import. Log writes don't
+  /// fire it.
+  final reminderInputs = _Signal();
+
+  void _changed({bool reminders = false}) {
+    notifyListeners();
+    if (reminders) reminderInputs.fire();
+  }
+
+  @override
+  void dispose() {
+    reminderInputs.dispose();
+    super.dispose();
+  }
+
   // ---- Exercise types ----
 
   Future<List<ExerciseType>> exerciseTypes({
@@ -155,7 +171,7 @@ class LedgerRepository extends ChangeNotifier {
       );
       saved = cleaned;
     }
-    notifyListeners();
+    _changed(reminders: true);
     return saved;
   }
 
@@ -173,7 +189,7 @@ class LedgerRepository extends ChangeNotifier {
       throw StateError('Exercise has logs; archive it instead');
     }
     await db.delete('exercise_types', where: 'id = ?', whereArgs: [typeId]);
-    notifyListeners();
+    _changed(reminders: true);
   }
 
   // ---- Logs ----
@@ -278,15 +294,19 @@ class LedgerRepository extends ChangeNotifier {
       );
       saved = r;
     }
-    notifyListeners();
+    _changed(reminders: true);
     return saved;
   }
 
   Future<void> deleteReminder(int id) async {
     await db.delete('reminders', where: 'id = ?', whereArgs: [id]);
-    notifyListeners();
+    _changed(reminders: true);
   }
 
   /// Lets bulk operations (import) signal a refresh once at the end.
-  void notifyChanged() => notifyListeners();
+  void notifyChanged() => _changed(reminders: true);
+}
+
+class _Signal extends ChangeNotifier {
+  void fire() => notifyListeners();
 }

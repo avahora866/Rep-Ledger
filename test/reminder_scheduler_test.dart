@@ -95,6 +95,35 @@ void main() {
     expect(gateway.calls, ['cancelPending']);
   });
 
+  test('watch reschedules after changes, one run at a time', () async {
+    final scheduler = ReminderScheduler(repo, gateway)..watch();
+    Reminder r(int h) => Reminder(
+      exerciseTypeId: pushUps.id!,
+      hour: h,
+      minute: 0,
+      days: 1,
+      reps: 5,
+    );
+    // Two quick changes: the second lands while the first run is going.
+    await repo.saveReminder(r(9));
+    await repo.saveReminder(r(10));
+    await scheduler.idle;
+
+    // Last run saw both reminders; runs never overlapped.
+    final lastCancel = gateway.calls.lastIndexOf('cancelPending');
+    expect(gateway.calls.sublist(lastCancel + 1), ['schedule', 'schedule']);
+    expect(
+      gateway.calls.where((c) => c == 'cancelPending').length,
+      lessThanOrEqualTo(2),
+    );
+
+    scheduler.dispose();
+    gateway.calls.clear();
+    await repo.saveReminder(r(11));
+    await scheduler.idle;
+    expect(gateway.calls, isEmpty);
+  });
+
   test('payload round-trips and junk decodes to null', () {
     const p = ReminderPayload(
       typeId: 3,

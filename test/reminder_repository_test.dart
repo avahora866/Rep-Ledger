@@ -68,6 +68,33 @@ void main() {
     expect(await repo.exerciseType(9999), isNull);
   });
 
+  test('reminderInputs fires for reminder and exercise changes only', () async {
+    var n = 0;
+    repo.reminderInputs.addListener(() => n++);
+
+    final r = await repo.saveReminder(at(11, 0));
+    expect(n, 1);
+    await repo.saveExerciseType(pushUps.copyWith(name: 'Press ups'));
+    expect(n, 2);
+    await repo.saveLog(
+      LogEntry(
+        exerciseTypeId: pushUps.id!,
+        performedAt: DateTime(2026),
+        reps: 1,
+      ),
+    );
+    expect(n, 2);
+    await repo.deleteReminder(r.id!);
+    expect(n, 3);
+    repo.notifyChanged();
+    expect(n, 4);
+    final curls = (await repo.exerciseTypes()).firstWhere(
+      (t) => t.name == 'Dumbbell curls',
+    );
+    await repo.deleteExerciseType(curls.id!);
+    expect(n, 5);
+  });
+
   test('firesOn and weekdays follow the Monday = bit 0 mask', () {
     final r = at(11, 0);
     expect(r.firesOn(DateTime.monday), isTrue);

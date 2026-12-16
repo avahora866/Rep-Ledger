@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import '../data/repository.dart';
 import '../logic/format.dart';
 import '../models.dart';
@@ -83,6 +85,32 @@ class ReminderScheduler {
   final LedgerRepository repo;
   final NotificationGateway gateway;
 
+  Future<void> _running = Future.value();
+  bool _queued = false;
+
+  /// Completes once no reschedule is running or queued.
+  Future<void> get idle => _running;
+
+  /// Reschedules whenever the repository's reminders or exercises change.
+  /// Changes during a run trigger one more run after it, never an overlap.
+  void watch() => repo.reminderInputs.addListener(requestReschedule);
+
+  void dispose() => repo.reminderInputs.removeListener(requestReschedule);
+
+  void requestReschedule() {
+    if (_queued) return;
+    _queued = true;
+    _running = _running.then((_) async {
+      _queued = false;
+      try {
+        await rescheduleAll();
+      } catch (e, st) {
+        // Keep the chain alive so later changes still reschedule.
+        debugPrint('Rescheduling reminders failed: $e\n$st');
+      }
+    });
+  }
+
   /// Replaces every pending schedule with one per (reminder, weekday) for
   /// exercises that aren't archived.
   Future<void> rescheduleAll() async {
@@ -104,4 +132,35 @@ class ReminderScheduler {
       }
     }
   }
+}
+
+const reminderActionDone = 'done';
+const reminderActionSkip = 'skip';
+
+/// Handles a tap on a reminder notification. Done logs the payload's amount
+/// at [now] and returns true; anything else (Skip, a tap on the body, a
+/// payload for an exercise that no longer exists) writes nothing.
+Future<bool> handleReminderAction(
+  LedgerRepository repo, {
+  required String? actionId,
+  required String? payload,
+  DateTime Function() now = DateTime.now,
+}) async {
+  if (actionId != reminderActionDone) return false;
+  final p = ReminderPayload.decode(payload);
+  if (p == null) return false;
+  final type = await repo.exerciseType(p.typeId);
+  if (type == null) return false;
+  await repo.saveLog(
+    LogEntry(
+      exerciseTypeId: type.id!,
+      performedAt: now(),
+      reps: type.kind == ExerciseKind.timed ? null : p.reps,
+      weightKg: type.kind == ExerciseKind.weighted ? p.weightKg : null,
+      durationSeconds: type.kind == ExerciseKind.timed
+          ? p.durationSeconds
+          : null,
+    ),
+  );
+  return true;
 }
