@@ -54,3 +54,15 @@ String describeGroupTotal(LogGroup g) {
 /// A goal in its exercise's unit, e.g. "50 reps" or "1m".
 String describeGoal(ExerciseKind kind, int goal) =>
     kind == ExerciseKind.timed ? formatDuration(goal) : '$goal reps';
+
+/// A reminder's amount, e.g. "15 reps", "10 reps × 12.5 kg" or "1m 30s".
+String describeReminderAmount(ExerciseKind kind, Reminder r) {
+  switch (kind) {
+    case ExerciseKind.reps:
+      return '${r.reps ?? 0} reps';
+    case ExerciseKind.weighted:
+      return '${r.reps ?? 0} reps × ${formatWeight(r.weightKg ?? 0)}';
+    case ExerciseKind.timed:
+      return formatDuration(r.durationSeconds ?? 0);
+  }
+}
