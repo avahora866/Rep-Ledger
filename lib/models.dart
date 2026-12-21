@@ -143,14 +143,13 @@ class LogEntry {
 /// [days] is a bitmask of weekdays: Monday = bit 0 … Sunday = bit 6, so
 /// Mon/Wed/Fri is `0x15`. Amount fields follow the exercise's kind like
 /// [LogEntry]: [reps] (+ [weightKg]) or [durationSeconds].
-/// What a reminder is for, which decides how its notification behaves.
+/// How a reminder's notification behaves. Both styles carry an amount and
+/// Done / Skip; they differ only in whether the notification stays on screen.
 enum ReminderStyle {
-  /// "Do it now": carries an amount, has Done / Skip, and stays on screen
-  /// until one of them is pressed.
+  /// "Do it now": stays on screen until Done or Skip is pressed.
   doNow('do', 'Do it now'),
 
-  /// "Log it": a plain nudge to record what was done. No amount; it's
-  /// dismissed with a swipe and a tap opens the app.
+  /// "Log it": an ordinary notification that slides away into the shade.
   log('log', 'Log it');
 
   const ReminderStyle(this.dbValue, this.label);

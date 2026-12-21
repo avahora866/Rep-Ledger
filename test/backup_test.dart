@@ -245,6 +245,7 @@ void main() {
           hour: 20,
           minute: 30,
           days: Reminder.allDays,
+          reps: 20,
         ),
       );
       final other = await newSeparateTestRepo();
@@ -253,7 +254,7 @@ void main() {
       final back = (await other.reminders()).single;
       expect(back.style, ReminderStyle.log);
       expect((back.hour, back.minute, back.days), (20, 30, log.days));
-      expect(back.reps, isNull);
+      expect(back.reps, 20);
 
       final v2 = jsonEncode({
         'app': 'rep_ledger',

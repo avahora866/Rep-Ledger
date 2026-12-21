@@ -24,18 +24,19 @@ who wants a fast, offline, no-account way to record sets during the day
 - **Daily goals**: optionally give an exercise a daily goal (e.g. 50 reps or
   a 1 minute plank) in the config screen. Its section on the day view turns
   blue at half the goal and green once it's reached.
-- **Reminders**: give an exercise reminders, each with a time and the
-  weekdays it repeats on (e.g. Mon, Wed, Fri). Set them up from the
-  exercise's menu → **Reminders** in the config screen. Each reminder is one
-  of two types:
-  - **Do it now**: a reminder to do a set amount (reps, reps + weight, or a
-    duration) at that time. For example, a 45 push up goal can be three
-    reminders of 15. The notification pops up and stays on screen until you
-    press **Done** (logs that amount, even with the app closed) or **Skip**
-    (logs nothing). "Clear all" doesn't remove it; Android 14+ still lets
-    you swipe it away on purpose, which logs nothing.
-  - **Log it**: a nudge to record what you've done. It has no amount, pops
-    up briefly like any notification, swipes away, and a tap opens the app.
+- **Reminders**: give an exercise reminders, each with a time, the weekdays
+  it repeats on (e.g. Mon, Wed, Fri) and an amount (reps, reps + weight, or a
+  duration). Set them up from the exercise's menu → **Reminders** in the
+  config screen. For example, a 45 push up goal can be three reminders of
+  15. At each time a phone notification appears with **Done** (logs that
+  amount, even with the app closed) and **Skip** (logs nothing). Each
+  reminder is one of two types, which differ only in how the notification
+  behaves:
+  - **Do it now**: stays on screen until you press Done or Skip. "Clear all"
+    doesn't remove it; Android 14+ still lets you swipe it away on purpose,
+    which logs nothing.
+  - **Log it**: pops up briefly like any notification, then waits in the
+    notification shade, where you can press Done / Skip or swipe it away.
 
   Existing reminders become **Do it now**. Reminders of archived exercises
   don't fire.

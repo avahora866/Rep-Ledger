@@ -36,17 +36,21 @@ const _doNowDetails = NotificationDetails(
   ),
 );
 
-/// "Log it": an ordinary nudge. Pops up briefly, swipes away, and a tap
-/// opens the app.
+/// "Log it": the same Done / Skip, but an ordinary notification that pops
+/// up briefly, then sits in the shade and can be swiped away.
 const _logDetails = NotificationDetails(
   android: AndroidNotificationDetails(
     'log_reminders',
     'Log reminders',
-    channelDescription: 'Nudges to record exercise you have done',
+    channelDescription: 'Reminders that slide away into the notification shade',
     importance: Importance.high,
     priority: Priority.high,
     category: AndroidNotificationCategory.reminder,
-    autoCancel: true,
+    autoCancel: false,
+    actions: [
+      AndroidNotificationAction(reminderActionDone, 'Done'),
+      AndroidNotificationAction(reminderActionSkip, 'Skip'),
+    ],
   ),
 );
 

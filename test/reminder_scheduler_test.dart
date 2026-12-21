@@ -82,7 +82,7 @@ void main() {
     expect(payload.reps, 15);
   });
 
-  test('log reminders schedule a nudge without an amount', () async {
+  test('log reminders schedule the same content with their style', () async {
     await repo.saveReminder(
       Reminder(
         exerciseTypeId: pushUps.id!,
@@ -90,15 +90,16 @@ void main() {
         hour: 20,
         minute: 0,
         days: 1,
+        reps: 20,
       ),
     );
     await ReminderScheduler(repo, gateway).rescheduleAll();
 
     final s = gateway.scheduled.single;
     expect(s['style'], ReminderStyle.log);
-    expect(s['title'], 'Log your Push ups');
-    expect(s['body'], "Tap to record what you've done.");
-    expect(ReminderPayload.decode(s['payload'] as String), isNull);
+    expect(s['title'], 'Push ups');
+    expect(s['body'], '20 reps');
+    expect(ReminderPayload.decode(s['payload'] as String)!.reps, 20);
   });
 
   test('archived exercises are not scheduled', () async {

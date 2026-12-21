@@ -75,21 +75,21 @@ void main() {
     expect(lastPermissionStyle, ReminderStyle.doNow);
   });
 
-  testWidgets('adds a log reminder with no amount', (tester) async {
+  testWidgets('adds a log reminder with an amount', (tester) async {
     await start(tester, 'Push ups');
     await openNew(tester);
     await tester.tap(find.text('Log it'));
     await settle(tester);
-    expect(find.widgetWithText(TextField, 'Reps'), findsNothing);
 
     await tapDays(tester, ['Monday']);
+    await tester.enterText(find.widgetWithText(TextField, 'Reps'), '20');
     await tester.tap(find.text('Save'));
     await settle(tester);
 
     final r = (await saved(tester)).single;
     expect(r.style, ReminderStyle.log);
-    expect(r.reps, isNull);
-    expect(find.text('Log it'), findsOneWidget);
+    expect(r.reps, 20);
+    expect(find.text('Log it · 20 reps'), findsOneWidget);
     expect(lastPermissionStyle, ReminderStyle.log);
   });
 

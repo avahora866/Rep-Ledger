@@ -124,19 +124,15 @@ class ReminderScheduler {
       final type = types[r.exerciseTypeId];
       if (type == null || type.archived) continue;
       for (final weekday in r.weekdays) {
-        final doNow = r.style == ReminderStyle.doNow;
         await gateway.scheduleWeekly(
           id: reminderNotificationId(r.id!, weekday),
           style: r.style,
           weekday: weekday,
           hour: r.hour,
           minute: r.minute,
-          title: doNow ? type.name : 'Log your ${type.name}',
-          body: doNow
-              ? describeReminderAmount(type.kind, r)
-              : 'Tap to record what you\'ve done.',
-          // A log reminder has no Done button, so nothing to carry.
-          payload: doNow ? ReminderPayload.of(r).encode() : '',
+          title: type.name,
+          body: describeReminderAmount(type.kind, r),
+          payload: ReminderPayload.of(r).encode(),
         );
       }
     }

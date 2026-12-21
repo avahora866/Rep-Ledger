@@ -85,9 +85,8 @@ class _RemindersScreenState extends State<RemindersScreen> {
                   const ListTile(
                     title: Text('No reminders yet'),
                     subtitle: Text(
-                      'Add one to get a notification at set times: '
-                      '"Do it now" to do a set amount (tap Done to log it), '
-                      'or "Log it" as a nudge to record what you\'ve done.',
+                      'Add one to get a notification at set times. '
+                      'Tap Done on it to log the amount.',
                     ),
                   ),
                 for (final r in reminders)
@@ -101,10 +100,8 @@ class _RemindersScreenState extends State<RemindersScreen> {
                       '${_hhmm(r.hour, r.minute)} · ${describeDays(r.days)}',
                     ),
                     subtitle: Text(
-                      r.style == ReminderStyle.doNow
-                          ? 'Do it now · '
-                                '${describeReminderAmount(widget.type.kind, r)}'
-                          : 'Log it',
+                      '${r.style.label} · '
+                      '${describeReminderAmount(widget.type.kind, r)}',
                     ),
                     onTap: () => _edit(r),
                     trailing: IconButton(
@@ -213,10 +210,9 @@ class _ReminderDialogState extends State<_ReminderDialog> {
         (int.tryParse(_seconds.text.trim()) ?? 0);
 
     String? error;
-    final doNow = _style == ReminderStyle.doNow;
     if (_days == 0) {
       error = 'Pick at least one day';
-    } else if (doNow) {
+    } else {
       switch (_kind) {
         case ExerciseKind.reps:
           if (reps == null || reps <= 0) error = 'Enter a number of reps';
@@ -245,10 +241,9 @@ class _ReminderDialogState extends State<_ReminderDialog> {
           hour: _time.hour,
           minute: _time.minute,
           days: _days,
-          // A log reminder has no amount.
-          reps: doNow && _kind != ExerciseKind.timed ? reps : null,
-          weightKg: doNow && _kind == ExerciseKind.weighted ? weight : null,
-          durationSeconds: doNow && _kind == ExerciseKind.timed ? secs : null,
+          reps: _kind == ExerciseKind.timed ? null : reps,
+          weightKg: _kind == ExerciseKind.weighted ? weight : null,
+          durationSeconds: _kind == ExerciseKind.timed ? secs : null,
         ),
       );
     } catch (_) {
@@ -326,10 +321,8 @@ class _ReminderDialogState extends State<_ReminderDialog> {
             const SizedBox(height: 8),
             Text(
               _style == ReminderStyle.doNow
-                  ? 'Stays on screen until you tap Done (logs the amount) '
-                        'or Skip.'
-                  : 'A quick nudge to record what you\'ve done. Swipe it '
-                        'away, or tap it to open the app.',
+                  ? 'Stays on screen until you tap Done or Skip.'
+                  : 'Pops up briefly, then waits in the notification shade.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 8),
@@ -363,11 +356,9 @@ class _ReminderDialogState extends State<_ReminderDialog> {
                   ),
               ],
             ),
-            if (_style == ReminderStyle.doNow) ...[
-              const SizedBox(height: 16),
-              Text('Amount', style: labelStyle),
-              ..._amountFields(),
-            ],
+            const SizedBox(height: 16),
+            Text('Amount', style: labelStyle),
+            ..._amountFields(),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
