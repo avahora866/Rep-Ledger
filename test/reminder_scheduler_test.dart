@@ -16,6 +16,7 @@ class FakeGateway implements NotificationGateway {
   @override
   Future<void> scheduleWeekly({
     required int id,
+    required ReminderStyle style,
     required int weekday,
     required int hour,
     required int minute,
@@ -26,6 +27,7 @@ class FakeGateway implements NotificationGateway {
     calls.add('schedule');
     scheduled.add({
       'id': id,
+      'style': style,
       'weekday': weekday,
       'hour': hour,
       'minute': minute,
@@ -72,11 +74,32 @@ void main() {
     final first = gateway.scheduled.first;
     expect(first['hour'], 11);
     expect(first['minute'], 0);
+    expect(first['style'], ReminderStyle.doNow);
     expect(first['title'], 'Push ups');
     expect(first['body'], '15 reps');
     final payload = ReminderPayload.decode(first['payload'] as String)!;
     expect(payload.typeId, pushUps.id);
     expect(payload.reps, 15);
+  });
+
+  test('log reminders schedule the same content with their style', () async {
+    await repo.saveReminder(
+      Reminder(
+        exerciseTypeId: pushUps.id!,
+        style: ReminderStyle.log,
+        hour: 20,
+        minute: 0,
+        days: 1,
+        reps: 20,
+      ),
+    );
+    await ReminderScheduler(repo, gateway).rescheduleAll();
+
+    final s = gateway.scheduled.single;
+    expect(s['style'], ReminderStyle.log);
+    expect(s['title'], 'Push ups');
+    expect(s['body'], '20 reps');
+    expect(ReminderPayload.decode(s['payload'] as String)!.reps, 20);
   });
 
   test('archived exercises are not scheduled', () async {

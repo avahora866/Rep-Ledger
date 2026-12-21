@@ -12,8 +12,10 @@ import '../models.dart';
 /// tested without a device.
 abstract class NotificationGateway {
   /// Fires every week on [weekday] (1 = Monday) at [hour]:[minute] local time.
+  /// [style] picks how the notification behaves (see [ReminderStyle]).
   Future<void> scheduleWeekly({
     required int id,
+    required ReminderStyle style,
     required int weekday,
     required int hour,
     required int minute,
@@ -124,6 +126,7 @@ class ReminderScheduler {
       for (final weekday in r.weekdays) {
         await gateway.scheduleWeekly(
           id: reminderNotificationId(r.id!, weekday),
+          style: r.style,
           weekday: weekday,
           hour: r.hour,
           minute: r.minute,

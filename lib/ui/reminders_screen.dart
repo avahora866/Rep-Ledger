@@ -6,7 +6,11 @@ import '../logic/format.dart';
 import '../models.dart';
 import '../notifications/local_notifications.dart';
 
-Future<void> _askForPermissions() => requestReminderPermissions(askExact: true);
+Future<void> _askForPermissions(ReminderStyle style) =>
+    requestReminderPermissions(
+      askExact: true,
+      askFullScreen: style == ReminderStyle.doNow,
+    );
 
 /// One exercise's reminders: list, add, edit, delete.
 class RemindersScreen extends StatefulWidget {
@@ -20,8 +24,9 @@ class RemindersScreen extends StatefulWidget {
   final LedgerRepository repo;
   final ExerciseType type;
 
-  /// Called after a reminder is saved; tests replace it.
-  final Future<void> Function() requestPermissions;
+  /// Called with the saved reminder's style after it's saved; tests
+  /// replace it.
+  final Future<void> Function(ReminderStyle style) requestPermissions;
 
   @override
   State<RemindersScreen> createState() => _RemindersScreenState();
@@ -51,12 +56,12 @@ class _RemindersScreenState extends State<RemindersScreen> {
   }
 
   Future<void> _edit([Reminder? existing]) async {
-    final saved = await showDialog<bool>(
+    final saved = await showDialog<ReminderStyle>(
       context: context,
       builder: (_) =>
           _ReminderDialog(repo: repo, type: widget.type, existing: existing),
     );
-    if (saved == true) await widget.requestPermissions();
+    if (saved != null) await widget.requestPermissions(saved);
   }
 
   @override
@@ -86,11 +91,18 @@ class _RemindersScreenState extends State<RemindersScreen> {
                   ),
                 for (final r in reminders)
                   ListTile(
-                    leading: const Icon(Icons.alarm),
+                    leading: Icon(
+                      r.style == ReminderStyle.doNow
+                          ? Icons.alarm
+                          : Icons.edit_note,
+                    ),
                     title: Text(
                       '${_hhmm(r.hour, r.minute)} · ${describeDays(r.days)}',
                     ),
-                    subtitle: Text(describeReminderAmount(widget.type.kind, r)),
+                    subtitle: Text(
+                      '${r.style.label} · '
+                      '${describeReminderAmount(widget.type.kind, r)}',
+                    ),
                     onTap: () => _edit(r),
                     trailing: IconButton(
                       tooltip: 'Delete reminder',
@@ -138,6 +150,7 @@ class _ReminderDialogState extends State<_ReminderDialog> {
       ? const TimeOfDay(hour: 9, minute: 0)
       : TimeOfDay(hour: widget.existing!.hour, minute: widget.existing!.minute);
   late int _days = widget.existing?.days ?? 0;
+  late ReminderStyle _style = widget.existing?.style ?? ReminderStyle.doNow;
   late final _reps = TextEditingController(
     text: widget.existing?.reps?.toString() ?? '',
   );
@@ -224,6 +237,7 @@ class _ReminderDialogState extends State<_ReminderDialog> {
         Reminder(
           id: widget.existing?.id,
           exerciseTypeId: widget.type.id!,
+          style: _style,
           hour: _time.hour,
           minute: _time.minute,
           days: _days,
@@ -236,7 +250,7 @@ class _ReminderDialogState extends State<_ReminderDialog> {
       if (mounted) setState(() => _saving = false);
       rethrow;
     }
-    if (mounted) Navigator.of(context).pop(true);
+    if (mounted) Navigator.of(context).pop(_style);
   }
 
   TextField _number(
@@ -282,6 +296,36 @@ class _ReminderDialogState extends State<_ReminderDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<ReminderStyle>(
+                segments: const [
+                  ButtonSegment(
+                    value: ReminderStyle.doNow,
+                    icon: Icon(Icons.alarm),
+                    label: Text('Do it now'),
+                  ),
+                  ButtonSegment(
+                    value: ReminderStyle.log,
+                    icon: Icon(Icons.edit_note),
+                    label: Text('Log it'),
+                  ),
+                ],
+                selected: {_style},
+                onSelectionChanged: (s) => setState(() {
+                  _style = s.single;
+                  _error = null;
+                }),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _style == ReminderStyle.doNow
+                  ? 'Stays on screen until you tap Done or Skip.'
+                  : 'Pops up briefly, then waits in the notification shade.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.schedule),
@@ -328,7 +372,7 @@ class _ReminderDialogState extends State<_ReminderDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context, false),
+          onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
         FilledButton(onPressed: _save, child: const Text('Save')),

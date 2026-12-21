@@ -7,23 +7,45 @@ import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../data/repository.dart';
+import '../models.dart';
 import 'reminder_scheduler.dart';
-
-const _channelId = 'reminders';
-const _channelName = 'Exercise reminders';
 
 final _plugin = FlutterLocalNotificationsPlugin();
 
-const _details = NotificationDetails(
+/// "Do it now": meant to be hard to miss. The full-screen intent keeps the
+/// pop-up on screen until Done or Skip instead of sliding away after a few
+/// seconds (Android 14+ needs the "full screen notifications" permission for
+/// that; without it this is a normal high-priority notification). Ongoing so
+/// it can't be cleared with "Clear all"; Android 14+ still lets a deliberate
+/// swipe remove it.
+const _doNowDetails = NotificationDetails(
   android: AndroidNotificationDetails(
-    _channelId,
-    _channelName,
+    'reminders',
+    'Exercise now',
     channelDescription: 'Reminders to do a set amount of an exercise',
+    importance: Importance.max,
+    priority: Priority.max,
+    category: AndroidNotificationCategory.alarm,
+    fullScreenIntent: true,
+    ongoing: true,
+    autoCancel: false,
+    actions: [
+      AndroidNotificationAction(reminderActionDone, 'Done'),
+      AndroidNotificationAction(reminderActionSkip, 'Skip'),
+    ],
+  ),
+);
+
+/// "Log it": the same Done / Skip, but an ordinary notification that pops
+/// up briefly, then sits in the shade and can be swiped away.
+const _logDetails = NotificationDetails(
+  android: AndroidNotificationDetails(
+    'log_reminders',
+    'Log reminders',
+    channelDescription: 'Reminders that slide away into the notification shade',
     importance: Importance.high,
     priority: Priority.high,
     category: AndroidNotificationCategory.reminder,
-    // Stays until Done or Skip (or a swipe, which Android 14+ always allows).
-    ongoing: true,
     autoCancel: false,
     actions: [
       AndroidNotificationAction(reminderActionDone, 'Done'),
@@ -74,6 +96,7 @@ class LocalNotificationGateway implements NotificationGateway {
   @override
   Future<void> scheduleWeekly({
     required int id,
+    required ReminderStyle style,
     required int weekday,
     required int hour,
     required int minute,
@@ -97,7 +120,9 @@ class LocalNotificationGateway implements NotificationGateway {
         minute,
         from: tz.TZDateTime.now(tz.local),
       ),
-      notificationDetails: _details,
+      notificationDetails: style == ReminderStyle.doNow
+          ? _doNowDetails
+          : _logDetails,
       // Without the exact alarm permission, Android may deliver it a few
       // minutes late rather than not at all.
       androidScheduleMode: exact
@@ -134,9 +159,14 @@ Future<ReminderScheduler?> initNotifications(LedgerRepository repo) async {
 
 /// Asks to post notifications (Android shows the prompt only while it's
 /// undecided). With [askExact], also opens the "Alarms & reminders" setting
-/// if exact timing isn't allowed yet; that's a full settings page, so it's
-/// only done right after the user saves a reminder.
-Future<void> requestReminderPermissions({required bool askExact}) async {
+/// if exact timing isn't allowed yet; with [askFullScreen], the "full screen
+/// notifications" setting that keeps "do it now" reminders on screen (Android
+/// 14+ only, and only while it isn't granted). Those are full settings pages,
+/// so they're only opened right after the user saves a reminder.
+Future<void> requestReminderPermissions({
+  required bool askExact,
+  bool askFullScreen = false,
+}) async {
   if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
   final android = _plugin
       .resolvePlatformSpecificImplementation<
@@ -146,4 +176,5 @@ Future<void> requestReminderPermissions({required bool askExact}) async {
   if (askExact && await android?.canScheduleExactNotifications() == false) {
     await android?.requestExactAlarmsPermission();
   }
+  if (askFullScreen) await android?.requestFullScreenIntentPermission();
 }

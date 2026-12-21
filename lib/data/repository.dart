@@ -3,13 +3,18 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models.dart';
 
-const _schemaVersion = 3;
+const _schemaVersion = 4;
 
-const _createReminders = '''
+const _reminderStyleColumn =
+    "style TEXT NOT NULL DEFAULT 'do' CHECK (style IN ('do', 'log'))";
+
+const _createReminders =
+    '''
   CREATE TABLE reminders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     exercise_type_id INTEGER NOT NULL
       REFERENCES exercise_types(id) ON DELETE CASCADE,
+    $_reminderStyleColumn,
     hour INTEGER NOT NULL,
     minute INTEGER NOT NULL,
     days INTEGER NOT NULL,
@@ -64,8 +69,11 @@ Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
     await db.execute('ALTER TABLE exercise_types ADD COLUMN goal INTEGER');
   }
   if (oldVersion < 3) {
-    // v3: per-exercise reminders.
+    // v3: per-exercise reminders (created with v4's style column).
     await db.execute(_createReminders);
+  } else if (oldVersion < 4) {
+    // v4: reminder style. Existing reminders keep behaving as "do it now".
+    await db.execute('ALTER TABLE reminders ADD COLUMN $_reminderStyleColumn');
   }
 }
 
