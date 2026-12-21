@@ -13,6 +13,7 @@ void main() {
   late LedgerRepository repo;
   late Map<String, ExerciseType> types;
   var permissionRequests = 0;
+  ReminderStyle? lastPermissionStyle;
 
   Future<void> start(WidgetTester tester, String exercise) async {
     repo = (await tester.runAsync(newTestRepo))!;
@@ -25,7 +26,10 @@ void main() {
         home: RemindersScreen(
           repo: repo,
           type: types[exercise]!,
-          requestPermissions: () async => permissionRequests++,
+          requestPermissions: (style) async {
+            permissionRequests++;
+            lastPermissionStyle = style;
+          },
         ),
       ),
     );
@@ -65,8 +69,28 @@ void main() {
     expect(r.reps, 15);
     expect((r.hour, r.minute), (9, 0));
     expect(find.text('09:00 · Mon, Wed, Fri'), findsOneWidget);
-    expect(find.text('15 reps'), findsOneWidget);
+    expect(r.style, ReminderStyle.doNow);
+    expect(find.text('Do it now · 15 reps'), findsOneWidget);
     expect(permissionRequests, 1);
+    expect(lastPermissionStyle, ReminderStyle.doNow);
+  });
+
+  testWidgets('adds a log reminder with no amount', (tester) async {
+    await start(tester, 'Push ups');
+    await openNew(tester);
+    await tester.tap(find.text('Log it'));
+    await settle(tester);
+    expect(find.widgetWithText(TextField, 'Reps'), findsNothing);
+
+    await tapDays(tester, ['Monday']);
+    await tester.tap(find.text('Save'));
+    await settle(tester);
+
+    final r = (await saved(tester)).single;
+    expect(r.style, ReminderStyle.log);
+    expect(r.reps, isNull);
+    expect(find.text('Log it'), findsOneWidget);
+    expect(lastPermissionStyle, ReminderStyle.log);
   });
 
   testWidgets('needs at least one day', (tester) async {
@@ -130,7 +154,7 @@ void main() {
     await settle(tester);
 
     expect((await saved(tester)).single.durationSeconds, 90);
-    expect(find.text('1m 30s'), findsOneWidget);
+    expect(find.text('Do it now · 1m 30s'), findsOneWidget);
   });
 
   testWidgets('editing changes the reminder in place', (tester) async {

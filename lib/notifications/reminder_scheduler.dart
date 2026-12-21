@@ -12,8 +12,10 @@ import '../models.dart';
 /// tested without a device.
 abstract class NotificationGateway {
   /// Fires every week on [weekday] (1 = Monday) at [hour]:[minute] local time.
+  /// [style] picks how the notification behaves (see [ReminderStyle]).
   Future<void> scheduleWeekly({
     required int id,
+    required ReminderStyle style,
     required int weekday,
     required int hour,
     required int minute,
@@ -122,14 +124,19 @@ class ReminderScheduler {
       final type = types[r.exerciseTypeId];
       if (type == null || type.archived) continue;
       for (final weekday in r.weekdays) {
+        final doNow = r.style == ReminderStyle.doNow;
         await gateway.scheduleWeekly(
           id: reminderNotificationId(r.id!, weekday),
+          style: r.style,
           weekday: weekday,
           hour: r.hour,
           minute: r.minute,
-          title: type.name,
-          body: describeReminderAmount(type.kind, r),
-          payload: ReminderPayload.of(r).encode(),
+          title: doNow ? type.name : 'Log your ${type.name}',
+          body: doNow
+              ? describeReminderAmount(type.kind, r)
+              : 'Tap to record what you\'ve done.',
+          // A log reminder has no Done button, so nothing to carry.
+          payload: doNow ? ReminderPayload.of(r).encode() : '',
         );
       }
     }

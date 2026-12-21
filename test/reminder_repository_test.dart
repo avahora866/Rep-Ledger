@@ -153,4 +153,69 @@ void main() {
     await db.close();
     await dir.delete(recursive: true);
   });
+
+  test('upgrading a v3 database makes existing reminders "do it now"', () async {
+    sqfliteFfiInit();
+    final f = databaseFactoryFfiNoIsolate;
+    final dir = await Directory.systemTemp.createTemp('rep_ledger_upgrade');
+    final path = '${dir.path}/v3.db';
+    final old = await f.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 3,
+        onCreate: (db, _) async {
+          await db.execute(
+            'CREATE TABLE exercise_types (id INTEGER PRIMARY KEY '
+            'AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, '
+            'kind TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0, '
+            'goal INTEGER)',
+          );
+          await db.execute(
+            'CREATE TABLE logs (id INTEGER PRIMARY KEY AUTOINCREMENT, '
+            'exercise_type_id INTEGER NOT NULL REFERENCES exercise_types(id), '
+            'performed_at INTEGER NOT NULL, reps INTEGER, weight_kg REAL, '
+            'duration_seconds INTEGER)',
+          );
+          await db.execute(
+            'CREATE TABLE reminders (id INTEGER PRIMARY KEY AUTOINCREMENT, '
+            'exercise_type_id INTEGER NOT NULL REFERENCES exercise_types(id) '
+            'ON DELETE CASCADE, hour INTEGER NOT NULL, minute INTEGER NOT '
+            'NULL, days INTEGER NOT NULL, reps INTEGER, weight_kg REAL, '
+            'duration_seconds INTEGER)',
+          );
+          final id = await db.insert('exercise_types', {
+            'name': 'Squats',
+            'kind': 'reps',
+            'archived': 0,
+          });
+          await db.insert('reminders', {
+            'exercise_type_id': id,
+            'hour': 8,
+            'minute': 0,
+            'days': 1,
+            'reps': 10,
+          });
+        },
+      ),
+    );
+    await old.close();
+
+    final db = await openLedgerDatabase(factory: f, path: path);
+    final upgraded = LedgerRepository(db);
+    final r = (await upgraded.reminders()).single;
+    expect(r.style, ReminderStyle.doNow);
+    expect(r.reps, 10);
+    final log = await upgraded.saveReminder(
+      Reminder(
+        exerciseTypeId: r.exerciseTypeId,
+        style: ReminderStyle.log,
+        hour: 21,
+        minute: 0,
+        days: 1,
+      ),
+    );
+    expect((await upgraded.reminders()).last, log);
+    await db.close();
+    await dir.delete(recursive: true);
+  });
 }

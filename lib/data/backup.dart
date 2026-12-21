@@ -6,7 +6,8 @@ import '../models.dart';
 import 'repository.dart';
 
 /// 1: exercises and logs. 2: adds `reminders` under each exercise.
-const backupFormatVersion = 2;
+/// 3: adds each reminder's `style` (missing means "do").
+const backupFormatVersion = 3;
 
 enum ImportMode {
   /// Keep existing data; add new exercises and logs, skipping exact duplicates.
@@ -69,6 +70,7 @@ Future<String> exportJson(LedgerRepository repo) async {
 }
 
 Map<String, Object?> _reminderJson(Reminder r) => {
+  'style': r.style.dbValue,
   'hour': r.hour,
   'minute': r.minute,
   'days': r.days,
@@ -83,11 +85,13 @@ Reminder _parseReminder(Object? raw, String exercise) {
   if (raw is! Map ||
       !intIn(raw['hour'], 0, 23) ||
       !intIn(raw['minute'], 0, 59) ||
-      !intIn(raw['days'], 1, Reminder.allDays)) {
+      !intIn(raw['days'], 1, Reminder.allDays) ||
+      !const [null, 'do', 'log'].contains(raw['style'])) {
     throw FormatException('Invalid reminder for "$exercise"');
   }
   return Reminder(
     exerciseTypeId: 0,
+    style: ReminderStyle.fromDb(raw['style'] as String?),
     hour: raw['hour'] as int,
     minute: raw['minute'] as int,
     days: raw['days'] as int,
@@ -219,11 +223,12 @@ Future<ImportResult> importJson(
       for (final r in reminders) {
         if (mode == ImportMode.merge) {
           final dup = await txn.rawQuery(
-            'SELECT 1 FROM reminders WHERE exercise_type_id = ? AND hour = ? '
-            'AND minute = ? AND days = ? AND reps IS ? AND weight_kg IS ? '
-            'AND duration_seconds IS ? LIMIT 1',
+            'SELECT 1 FROM reminders WHERE exercise_type_id = ? AND style = ? '
+            'AND hour = ? AND minute = ? AND days = ? AND reps IS ? '
+            'AND weight_kg IS ? AND duration_seconds IS ? LIMIT 1',
             [
               typeId,
+              r.style.dbValue,
               r.hour,
               r.minute,
               r.days,

@@ -143,10 +143,28 @@ class LogEntry {
 /// [days] is a bitmask of weekdays: Monday = bit 0 … Sunday = bit 6, so
 /// Mon/Wed/Fri is `0x15`. Amount fields follow the exercise's kind like
 /// [LogEntry]: [reps] (+ [weightKg]) or [durationSeconds].
+/// What a reminder is for, which decides how its notification behaves.
+enum ReminderStyle {
+  /// "Do it now": carries an amount, has Done / Skip, and stays on screen
+  /// until one of them is pressed.
+  doNow('do', 'Do it now'),
+
+  /// "Log it": a plain nudge to record what was done. No amount; it's
+  /// dismissed with a swipe and a tap opens the app.
+  log('log', 'Log it');
+
+  const ReminderStyle(this.dbValue, this.label);
+  final String dbValue;
+  final String label;
+
+  static ReminderStyle fromDb(String? v) => v == log.dbValue ? log : doNow;
+}
+
 class Reminder {
   const Reminder({
     this.id,
     required this.exerciseTypeId,
+    this.style = ReminderStyle.doNow,
     required this.hour,
     required this.minute,
     required this.days,
@@ -159,6 +177,7 @@ class Reminder {
 
   final int? id;
   final int exerciseTypeId;
+  final ReminderStyle style;
   final int hour;
   final int minute;
   final int days;
@@ -176,6 +195,7 @@ class Reminder {
   ];
 
   Reminder copyWith({
+    ReminderStyle? style,
     int? hour,
     int? minute,
     int? days,
@@ -185,6 +205,7 @@ class Reminder {
   }) => Reminder(
     id: id,
     exerciseTypeId: exerciseTypeId,
+    style: style ?? this.style,
     hour: hour ?? this.hour,
     minute: minute ?? this.minute,
     days: days ?? this.days,
@@ -196,6 +217,7 @@ class Reminder {
   factory Reminder.fromRow(Map<String, Object?> row) => Reminder(
     id: row['id'] as int,
     exerciseTypeId: row['exercise_type_id'] as int,
+    style: ReminderStyle.fromDb(row['style'] as String?),
     hour: row['hour'] as int,
     minute: row['minute'] as int,
     days: row['days'] as int,
@@ -207,6 +229,7 @@ class Reminder {
   Map<String, Object?> toRow() => {
     if (id != null) 'id': id,
     'exercise_type_id': exerciseTypeId,
+    'style': style.dbValue,
     'hour': hour,
     'minute': minute,
     'days': days,
@@ -220,6 +243,7 @@ class Reminder {
       other is Reminder &&
       other.id == id &&
       other.exerciseTypeId == exerciseTypeId &&
+      other.style == style &&
       other.hour == hour &&
       other.minute == minute &&
       other.days == days &&
@@ -231,6 +255,7 @@ class Reminder {
   int get hashCode => Object.hash(
     id,
     exerciseTypeId,
+    style,
     hour,
     minute,
     days,

@@ -223,17 +223,55 @@ void main() {
     test('export lists reminders under their exercise', () async {
       await seedReminder(repo);
       final data = jsonDecode(await exportJson(repo)) as Map;
-      expect(data['formatVersion'], 2);
+      expect(data['formatVersion'], 3);
       final push = (data['exerciseTypes'] as List).firstWhere(
         (t) => t['name'] == 'Push ups',
       );
       expect(push['reminders'], [
-        {'hour': 11, 'minute': 0, 'days': 0x15, 'reps': 15},
+        {'style': 'do', 'hour': 11, 'minute': 0, 'days': 0x15, 'reps': 15},
       ]);
       final curls = (data['exerciseTypes'] as List).firstWhere(
         (t) => t['name'] == 'Dumbbell curls',
       );
       expect(curls.containsKey('reminders'), isFalse);
+    });
+
+    test('log reminders round-trip; a missing style imports as do', () async {
+      final push = await typeNamed(repo, 'Push ups');
+      final log = await repo.saveReminder(
+        Reminder(
+          exerciseTypeId: push.id!,
+          style: ReminderStyle.log,
+          hour: 20,
+          minute: 30,
+          days: Reminder.allDays,
+        ),
+      );
+      final other = await newSeparateTestRepo();
+      addTearDown(other.dispose);
+      await importJson(other, await exportJson(repo), ImportMode.replace);
+      final back = (await other.reminders()).single;
+      expect(back.style, ReminderStyle.log);
+      expect((back.hour, back.minute, back.days), (20, 30, log.days));
+      expect(back.reps, isNull);
+
+      final v2 = jsonEncode({
+        'app': 'rep_ledger',
+        'formatVersion': 2,
+        'exerciseTypes': [
+          {
+            'name': 'Push ups',
+            'kind': 'reps',
+            'archived': false,
+            'reminders': [
+              {'hour': 7, 'minute': 0, 'days': 1, 'reps': 5},
+            ],
+          },
+        ],
+        'logs': [],
+      });
+      await importJson(other, v2, ImportMode.replace);
+      expect((await other.reminders()).single.style, ReminderStyle.doNow);
     });
 
     test('replace import round-trips reminders', () async {

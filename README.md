@@ -24,14 +24,21 @@ who wants a fast, offline, no-account way to record sets during the day
 - **Daily goals**: optionally give an exercise a daily goal (e.g. 50 reps or
   a 1 minute plank) in the config screen. Its section on the day view turns
   blue at half the goal and green once it's reached.
-- **Reminders**: give an exercise reminders, each with a time, the weekdays
-  it repeats on (e.g. Mon, Wed, Fri) and an amount (reps, reps + weight, or a
-  duration). Set them up from the exercise's menu → **Reminders** in the
-  config screen. For example, a 45 push up goal can be three reminders of
-  15. At each time a phone notification appears with **Done** (logs that
-  amount, even with the app closed) and **Skip** (logs nothing). It stays
-  until you press one of them; Android 14+ still lets you swipe it away,
-  which logs nothing. Reminders of archived exercises don't fire.
+- **Reminders**: give an exercise reminders, each with a time and the
+  weekdays it repeats on (e.g. Mon, Wed, Fri). Set them up from the
+  exercise's menu → **Reminders** in the config screen. Each reminder is one
+  of two types:
+  - **Do it now**: a reminder to do a set amount (reps, reps + weight, or a
+    duration) at that time. For example, a 45 push up goal can be three
+    reminders of 15. The notification pops up and stays on screen until you
+    press **Done** (logs that amount, even with the app closed) or **Skip**
+    (logs nothing). "Clear all" doesn't remove it; Android 14+ still lets
+    you swipe it away on purpose, which logs nothing.
+  - **Log it**: a nudge to record what you've done. It has no amount, pops
+    up briefly like any notification, swipes away, and a tap opens the app.
+
+  Existing reminders become **Do it now**. Reminders of archived exercises
+  don't fire.
 - **Edit / delete**: tap an entry to edit it; long-press to delete (with undo).
   The edit sheet also has a Delete button (no undo).
 - **Config screen** (⚙): add, rename, archive or delete exercise types.
@@ -111,7 +118,10 @@ the first time the app starts with reminders set up, or after you save
 your first reminder. **Alarms & reminders**, which lets reminders fire at
 the exact minute, opens its settings page after you save a reminder if it
 isn't allowed yet. Without it, Android may deliver reminders a few minutes
-late. The Android build needs compile SDK 37 (AGP 9.1.1, Gradle 9.3.1).
+late. On Android 14+, **Full screen notifications** is what keeps a "Do it
+now" reminder on screen; its settings page opens after you save one if it
+isn't allowed yet. Without it, the reminder still arrives but slides off
+the screen into the notification shade after a few seconds. The Android build needs compile SDK 37 (AGP 9.1.1, Gradle 9.3.1).
 
 ## Tests
 
