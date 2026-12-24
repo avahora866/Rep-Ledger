@@ -37,6 +37,8 @@ who wants a fast, offline, no-account way to record sets during the day
     which logs nothing. If it fires while the phone is locked, a full-screen
     Done / Skip is waiting when you unlock; several show one after another.
     The same screen appears whenever you open the app with one unanswered.
+    **Later** (or back) closes it and leaves the notification in the shade; it
+    won't come up again for that notification unless the app restarts.
   - **Log it**: pops up briefly like any notification, then waits in the
     notification shade, where you can press Done / Skip or swipe it away.
 

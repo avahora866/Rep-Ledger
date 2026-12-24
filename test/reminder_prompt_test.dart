@@ -135,16 +135,45 @@ void main() {
     expect(done, findsNothing);
   });
 
-  testWidgets('double tap logs once and back does not dismiss', (tester) async {
+  testWidgets('double tap logs once', (tester) async {
     await fire(15);
     await open(tester);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(done, findsOneWidget);
     await tester.tap(done);
     await tester.tap(done);
     await tester.pumpAndSettle();
     expect(await logs(), hasLength(1));
+  });
+
+  testWidgets('Later and back close it but keep the notification', (
+    tester,
+  ) async {
+    final first = await fire(15);
+    final second = await fire(20);
+    await open(tester);
+    await tester.tap(find.text('Later (keep notification)'));
+    await tester.pumpAndSettle();
+    expect(find.text('20 reps'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(done, findsNothing);
+    expect(waiting.shown, [first, second]);
+    expect(await logs(), isEmpty);
+
+    // Coming back (e.g. from the shade) doesn't bring them up again...
+    await lockAndUnlock(tester);
+    expect(done, findsNothing);
+
+    // ...but a new reminder still shows, and so does a postponed one that
+    // was cleared and fires again.
+    await lockAndUnlock(tester, whileLocked: () => fire(25));
+    expect(find.text('25 reps'), findsOneWidget);
+    await tester.tap(skip);
+    await tester.pumpAndSettle();
+    waiting.shown.clear();
+    await lockAndUnlock(tester);
+    waiting.shown.add(first);
+    await lockAndUnlock(tester);
+    expect(find.text('15 reps'), findsOneWidget);
   });
 
   testWidgets('a deleted reminder is not prompted', (tester) async {

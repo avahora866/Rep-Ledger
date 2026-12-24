@@ -37,6 +37,10 @@ class _ReminderPrompterState extends State<ReminderPrompter>
   final _prompts = ValueNotifier<List<_Prompt>>(const []);
   Route<void>? _route;
 
+  /// Notifications put off with Later. They stay in the shade and aren't
+  /// prompted again until they're gone from it (or the app restarts).
+  final _later = <int>{};
+
   /// Only the newest check may change what's shown.
   int _check = 0;
   bool _answering = false;
@@ -79,8 +83,11 @@ class _ReminderPrompterState extends State<ReminderPrompter>
       final newRoute = PageRouteBuilder<void>(
         transitionDuration: Duration.zero,
         reverseTransitionDuration: Duration.zero,
-        pageBuilder: (_, _, _) =>
-            _ReminderPromptScreen(prompts: _prompts, onAnswer: _answer),
+        pageBuilder: (_, _, _) => _ReminderPromptScreen(
+          prompts: _prompts,
+          onAnswer: _answer,
+          onLater: _postpone,
+        ),
       );
       _route = newRoute;
       unawaited(Navigator.of(context).push(newRoute));
@@ -88,7 +95,9 @@ class _ReminderPrompterState extends State<ReminderPrompter>
   }
 
   Future<List<_Prompt>> _load() async {
-    final ids = await widget.waiting.ids();
+    final showing = await widget.waiting.ids();
+    _later.retainAll(showing);
+    final ids = showing.where((id) => !_later.contains(id)).toList();
     if (ids.isEmpty) return const [];
     final types = {for (final t in await widget.repo.exerciseTypes()) t.id!: t};
     final reminders = {for (final r in await widget.repo.reminders()) r.id!: r};
@@ -99,6 +108,12 @@ class _ReminderPrompterState extends State<ReminderPrompter>
           if (types[r.exerciseTypeId] case final t? when !t.archived)
             (notificationId: id, type: t, reminder: r),
     ];
+  }
+
+  void _postpone(_Prompt p) {
+    if (_answering) return;
+    _later.add(p.notificationId);
+    unawaited(_refresh());
   }
 
   Future<void> _answer(_Prompt p, String actionId) async {
@@ -126,17 +141,25 @@ class _ReminderPrompterState extends State<ReminderPrompter>
 }
 
 class _ReminderPromptScreen extends StatelessWidget {
-  const _ReminderPromptScreen({required this.prompts, required this.onAnswer});
+  const _ReminderPromptScreen({
+    required this.prompts,
+    required this.onAnswer,
+    required this.onLater,
+  });
 
   final ValueNotifier<List<_Prompt>> prompts;
   final void Function(_Prompt prompt, String actionId) onAnswer;
+  final void Function(_Prompt prompt) onLater;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    // Back doesn't dismiss it: only Done or Skip does.
+    // Back means Later, for the reminder on show only.
     return PopScope(
       canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && prompts.value.isNotEmpty) onLater(prompts.value.first);
+      },
       child: Scaffold(
         body: SafeArea(
           child: ValueListenableBuilder(
@@ -190,6 +213,14 @@ class _ReminderPromptScreen extends StatelessWidget {
                       ),
                       onPressed: () => onAnswer(p, reminderActionSkip),
                       child: const Text('Skip'),
+                    ),
+                    const SizedBox(height: 12),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                      ),
+                      onPressed: () => onLater(p),
+                      child: const Text('Later (keep notification)'),
                     ),
                   ],
                 ),
