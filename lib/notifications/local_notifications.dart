@@ -12,15 +12,19 @@ import 'reminder_scheduler.dart';
 
 final _plugin = FlutterLocalNotificationsPlugin();
 
+const _doNowChannelId = 'reminders';
+
 /// "Do it now": meant to be hard to miss. The full-screen intent keeps the
 /// pop-up on screen until Done or Skip instead of sliding away after a few
 /// seconds (Android 14+ needs the "full screen notifications" permission for
-/// that; without it this is a normal high-priority notification). Ongoing so
+/// that; without it this is a normal high-priority notification). On a locked
+/// phone it opens the app instead, which shows [LocalWaitingReminders] full
+/// screen once unlocked. Ongoing so
 /// it can't be cleared with "Clear all"; Android 14+ still lets a deliberate
 /// swipe remove it.
 const _doNowDetails = NotificationDetails(
   android: AndroidNotificationDetails(
-    'reminders',
+    _doNowChannelId,
     'Exercise now',
     channelDescription: 'Reminders to do a set amount of an exercise',
     importance: Importance.max,
@@ -131,6 +135,22 @@ class LocalNotificationGateway implements NotificationGateway {
       matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
     );
   }
+}
+
+class LocalWaitingReminders implements WaitingReminders {
+  @override
+  Future<List<int>> ids() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return [];
+    // Android doesn't promise an order, nor does the plugin report post
+    // times, so go by id to keep the order stable.
+    return [
+      for (final n in await _plugin.getActiveNotifications())
+        if (n.channelId == _doNowChannelId && n.id != null) n.id!,
+    ]..sort();
+  }
+
+  @override
+  Future<void> clear(int id) => _plugin.cancel(id: id);
 }
 
 /// Sets up time zones and the plugin, asks to post notifications if any

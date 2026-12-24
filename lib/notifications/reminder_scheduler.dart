@@ -83,6 +83,18 @@ class ReminderPayload {
 int reminderNotificationId(int reminderId, int weekday) =>
     reminderId * 10 + weekday;
 
+/// The reminder a [reminderNotificationId] belongs to.
+int reminderIdOfNotification(int notificationId) => notificationId ~/ 10;
+
+/// "Do it now" notifications that are showing and not answered yet.
+abstract class WaitingReminders {
+  /// Their notification ids, in a stable order.
+  Future<List<int>> ids();
+
+  /// Removes one from the notification shade.
+  Future<void> clear(int id);
+}
+
 class ReminderScheduler {
   ReminderScheduler(this.repo, this.gateway);
 
