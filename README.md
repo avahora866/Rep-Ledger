@@ -34,7 +34,9 @@ who wants a fast, offline, no-account way to record sets during the day
   behaves:
   - **Do it now**: stays on screen until you press Done or Skip. "Clear all"
     doesn't remove it; Android 14+ still lets you swipe it away on purpose,
-    which logs nothing.
+    which logs nothing. If it fires while the phone is locked, a full-screen
+    Done / Skip is waiting when you unlock; several show one after another.
+    The same screen appears whenever you open the app with one unanswered.
   - **Log it**: pops up briefly like any notification, then waits in the
     notification shade, where you can press Done / Skip or swipe it away.
 
@@ -80,6 +82,7 @@ Hamstring stretch.
 | `lib/notifications/reminder_scheduler.dart` | Builds weekly schedules from reminders; handles Done |
 | `lib/notifications/local_notifications.dart` | `flutter_local_notifications` setup, permissions, background Done handler |
 | `lib/ui/reminders_screen.dart` | One exercise's reminders: add, edit, delete |
+| `lib/ui/reminder_prompt.dart` | Full-screen Done / Skip for "Do it now" reminders that are waiting |
 | `lib/ui/home_screen.dart` | App bar, day paging, Log button |
 | `lib/ui/day_view.dart` | One day's grouped logs |
 | `lib/ui/log_sheet.dart` | Add / edit log bottom sheet |
@@ -120,7 +123,8 @@ your first reminder. **Alarms & reminders**, which lets reminders fire at
 the exact minute, opens its settings page after you save a reminder if it
 isn't allowed yet. Without it, Android may deliver reminders a few minutes
 late. On Android 14+, **Full screen notifications** is what keeps a "Do it
-now" reminder on screen; its settings page opens after you save one if it
+now" reminder on screen, and what opens the app for one that fires while the
+phone is locked; its settings page opens after you save one if it
 isn't allowed yet. Without it, the reminder still arrives but slides off
 the screen into the notification shade after a few seconds. The Android build needs compile SDK 37 (AGP 9.1.1, Gradle 9.3.1).
 

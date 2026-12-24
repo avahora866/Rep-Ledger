@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 
 import 'data/repository.dart';
 import 'notifications/local_notifications.dart';
+import 'notifications/reminder_scheduler.dart';
 import 'ui/home_screen.dart';
+import 'ui/reminder_prompt.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final db = await openLedgerDatabase();
   final repo = LedgerRepository(db);
-  runApp(RepLedgerApp(repo: repo));
+  runApp(RepLedgerApp(repo: repo, waiting: LocalWaitingReminders()));
   try {
     final scheduler = await initNotifications(repo);
     scheduler
@@ -21,9 +23,12 @@ Future<void> main() async {
 }
 
 class RepLedgerApp extends StatelessWidget {
-  const RepLedgerApp({super.key, required this.repo});
+  const RepLedgerApp({super.key, required this.repo, this.waiting});
 
   final LedgerRepository repo;
+
+  /// Null: never prompt for reminders that are waiting.
+  final WaitingReminders? waiting;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +43,14 @@ class RepLedgerApp extends StatelessWidget {
           brightness: Brightness.dark,
         ),
       ),
-      home: HomeScreen(repo: repo),
+      home: switch (waiting) {
+        null => HomeScreen(repo: repo),
+        final w => ReminderPrompter(
+          repo: repo,
+          waiting: w,
+          child: HomeScreen(repo: repo),
+        ),
+      },
     );
   }
 }
