@@ -8,7 +8,9 @@ import 'package:intl/intl.dart';
 import '../data/backup.dart';
 import '../data/repository.dart';
 import '../logic/format.dart';
+import '../logic/search.dart';
 import '../models.dart';
+import 'exercise_search_field.dart';
 import 'reminders_screen.dart';
 
 class ConfigScreen extends StatefulWidget {
@@ -21,6 +23,7 @@ class ConfigScreen extends StatefulWidget {
 }
 
 class _ConfigScreenState extends State<ConfigScreen> {
+  final _search = TextEditingController();
   List<ExerciseType>? _types;
   Map<int, int> _reminderCounts = const {};
 
@@ -36,6 +39,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
   @override
   void dispose() {
     repo.removeListener(_load);
+    _search.dispose();
     super.dispose();
   }
 
@@ -169,8 +173,12 @@ class _ConfigScreenState extends State<ConfigScreen> {
   @override
   Widget build(BuildContext context) {
     final types = _types;
-    final active = types?.where((t) => !t.archived).toList() ?? const [];
-    final archived = types?.where((t) => t.archived).toList() ?? const [];
+    final matches = [
+      for (final t in types ?? const <ExerciseType>[])
+        if (matchesSearch(t.name, _search.text)) t,
+    ];
+    final active = matches.where((t) => !t.archived).toList();
+    final archived = matches.where((t) => t.archived).toList();
     final headerStyle = Theme.of(context).textTheme.titleSmall?.copyWith(
       color: Theme.of(context).colorScheme.primary,
     );
@@ -194,9 +202,23 @@ class _ConfigScreenState extends State<ConfigScreen> {
                 bottom: 96 + MediaQuery.viewPaddingOf(context).bottom,
               ),
               children: [
-                header('Exercises'),
-                if (active.isEmpty)
-                  const ListTile(title: Text('No exercises yet')),
+                if (types.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: ExerciseSearchField(
+                      controller: _search,
+                      onChanged: () => setState(() {}),
+                    ),
+                  ),
+                if (active.isNotEmpty || archived.isEmpty) header('Exercises'),
+                if (matches.isEmpty)
+                  ListTile(
+                    title: Text(
+                      types.isEmpty
+                          ? 'No exercises yet'
+                          : 'No matching exercises',
+                    ),
+                  ),
                 for (final t in active) _typeTile(t),
                 if (archived.isNotEmpty) ...[
                   header('Archived'),

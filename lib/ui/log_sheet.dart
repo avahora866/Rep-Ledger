@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 
 import '../data/repository.dart';
 import '../logic/format.dart';
+import '../logic/search.dart';
 import '../models.dart';
 import 'config_screen.dart';
+import 'exercise_search_field.dart';
 
 /// Opens the add (or edit, when [existing] is given) log sheet for [day].
 Future<void> showLogSheet(
@@ -36,6 +38,7 @@ class _LogSheet extends StatefulWidget {
 }
 
 class _LogSheetState extends State<_LogSheet> {
+  final _search = TextEditingController();
   final _reps = TextEditingController();
   final _weight = TextEditingController();
   final _minutes = TextEditingController();
@@ -60,6 +63,7 @@ class _LogSheetState extends State<_LogSheet> {
 
   @override
   void dispose() {
+    _search.dispose();
     _reps.dispose();
     _weight.dispose();
     _minutes.dispose();
@@ -222,6 +226,11 @@ class _LogSheetState extends State<_LogSheet> {
   @override
   Widget build(BuildContext context) {
     final types = _types;
+    final matches = [
+      for (final t in types ?? const <ExerciseType>[])
+        if (matchesSearch(t.name, _search.text)) t,
+    ];
+    final goal = _selected?.goal;
     final textTheme = Theme.of(context).textTheme;
 
     return Padding(
@@ -251,20 +260,41 @@ class _LogSheetState extends State<_LogSheet> {
               const Center(child: CircularProgressIndicator())
             else if (types.isEmpty)
               _NoExercises(repo: widget.repo, onAdded: _loadTypes)
-            else
+            else ...[
+              ExerciseSearchField(
+                controller: _search,
+                onChanged: () => setState(() {}),
+              ),
+              const SizedBox(height: 8),
+              if (matches.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text('No matching exercises'),
+                ),
               Wrap(
                 spacing: 8,
                 runSpacing: 4,
                 children: [
                   for (final t in types)
-                    ChoiceChip(
-                      label: Text(t.name),
-                      selected: _selected?.id == t.id,
-                      onSelected: (_) => _select(t),
-                    ),
+                    // The picked exercise stays visible whatever the search,
+                    // so it's always clear what is being logged.
+                    if (t.id == _selected?.id || matches.contains(t))
+                      ChoiceChip(
+                        label: Text(t.name),
+                        selected: _selected?.id == t.id,
+                        onSelected: (_) => _select(t),
+                      ),
                 ],
               ),
+            ],
             if (_selected != null) ...[
+              if (goal != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Goal: ${describeGoal(_selected!.kind, goal)}/day',
+                  style: textTheme.bodySmall,
+                ),
+              ],
               const SizedBox(height: 16),
               ..._fieldsFor(_selected!.kind),
               const SizedBox(height: 8),

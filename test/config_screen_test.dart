@@ -62,7 +62,7 @@ void main() {
     await start(tester, slow);
     await tester.tap(find.text('Exercise'));
     await settle(tester);
-    await tester.enterText(find.byType(TextField).first, 'Lunges');
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Lunges');
 
     await tester.tap(find.text('Save'));
     await tester.pump();
@@ -84,7 +84,7 @@ void main() {
     await start(tester);
     await tester.tap(find.text('Exercise'));
     await settle(tester);
-    await tester.enterText(find.byType(TextField).first, 'push ups');
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'push ups');
     await tester.tap(find.text('Save'));
     await settle(tester);
     expect(find.textContaining('already exists'), findsOneWidget);
@@ -192,5 +192,31 @@ void main() {
     await tester.tap(find.text('Save'));
     await settle(tester);
     expect((await type(tester, 'Hamstring stretch')).goal, isNull);
+  });
+
+  testWidgets('search filters active and archived exercises', (tester) async {
+    await start(tester);
+    final curls = await type(tester, 'Dumbbell curls');
+    await tester.runAsync(
+      () => repo.saveExerciseType(curls.copyWith(archived: true)),
+    );
+    await settle(tester);
+    final search = find.widgetWithText(TextField, 'Search exercises');
+
+    await tester.enterText(search, 'CURL');
+    await settle(tester);
+    expect(find.widgetWithText(ListTile, 'Dumbbell curls'), findsOneWidget);
+    expect(find.text('Archived'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Push ups'), findsNothing);
+
+    await tester.enterText(search, 'zzz');
+    await settle(tester);
+    expect(find.text('No matching exercises'), findsOneWidget);
+    expect(find.text('Archived'), findsNothing);
+
+    await tester.tap(find.byTooltip('Clear search'));
+    await settle(tester);
+    expect(find.widgetWithText(ListTile, 'Push ups'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Dumbbell curls'), findsOneWidget);
   });
 }
