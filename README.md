@@ -6,8 +6,9 @@ who wants a fast, offline, no-account way to record sets during the day
 
 ## Features
 
-- **Quick logging**: tap **Log**, pick an exercise (most recently used first), and
-  the form is prefilled with what you did last time. Three kinds of exercise:
+- **Quick logging**: tap **Log**, pick an exercise (most recently used first, or
+  search by name), and the form is prefilled with what you did last time. If
+  the exercise has a daily goal, it's shown there too. Three kinds of exercise:
   - **Reps**, e.g. 10 push ups
   - **Reps + weight**, e.g. 10 dumbbell curls at 10 kg (− / + step 2.5 kg)
   - **Duration**, e.g. hamstring stretch for 30 seconds, entered as minutes
@@ -46,7 +47,7 @@ who wants a fast, offline, no-account way to record sets during the day
   don't fire.
 - **Edit / delete**: tap an entry to edit it; long-press to delete (with undo).
   The edit sheet also has a Delete button (no undo).
-- **Config screen** (⚙): add, rename, archive or delete exercise types.
+- **Config screen** (⚙): search, add, rename, archive or delete exercise types.
   Names are unique, ignoring case. Archived exercises keep their history but
   are hidden from the log picker. Only exercises with no logs can be deleted.
   An exercise's measurement kind is locked once it has logs.
@@ -81,6 +82,7 @@ Hamstring stretch.
 | `lib/data/backup.dart` | JSON import/export |
 | `lib/logic/grouping.dart` | Per-exercise grouping, totals and goal status |
 | `lib/logic/format.dart` | Display strings |
+| `lib/logic/search.dart` | Exercise name matching for search |
 | `lib/notifications/reminder_scheduler.dart` | Builds weekly schedules from reminders; handles Done |
 | `lib/notifications/local_notifications.dart` | `flutter_local_notifications` setup, permissions, background Done handler |
 | `lib/ui/reminders_screen.dart` | One exercise's reminders: add, edit, delete |
@@ -88,6 +90,7 @@ Hamstring stretch.
 | `lib/ui/home_screen.dart` | App bar, day paging, Log button |
 | `lib/ui/day_view.dart` | One day's grouped logs |
 | `lib/ui/log_sheet.dart` | Add / edit log bottom sheet |
+| `lib/ui/exercise_search_field.dart` | Search box shared by the log sheet and config screen |
 | `lib/ui/config_screen.dart` | Exercise types, goals, import/export |
 | `android/` | Android project (the only platform folder) |
 | `test/` | Unit and widget tests |

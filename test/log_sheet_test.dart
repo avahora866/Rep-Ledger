@@ -145,4 +145,61 @@ void main() {
     expect(log.weightKg, 12.345);
     expect(log.performedAt, at);
   });
+
+  testWidgets('search filters the picker but keeps the picked exercise', (
+    tester,
+  ) async {
+    await start(tester);
+    await tester.tap(find.text('Log'));
+    await settle(tester);
+    final search = find.widgetWithText(TextField, 'Search exercises');
+    final pushUps = find.widgetWithText(ChoiceChip, 'Push ups');
+    final curls = find.widgetWithText(ChoiceChip, 'Dumbbell curls');
+
+    await tester.enterText(search, 'pushup');
+    await settle(tester);
+    expect(pushUps, findsOneWidget);
+    expect(curls, findsNothing);
+
+    await tester.tap(pushUps);
+    await settle(tester);
+    await tester.enterText(search, 'zzz');
+    await settle(tester);
+    expect(find.text('No matching exercises'), findsOneWidget);
+    expect(pushUps, findsOneWidget);
+
+    await tester.tap(find.byTooltip('Clear search'));
+    await settle(tester);
+    expect(curls, findsOneWidget);
+    await tester.tap(find.text('Add'));
+    await settle(tester);
+    expect((await today(tester)).length, 1);
+  });
+
+  testWidgets('shows the goal of the picked exercise only if it has one', (
+    tester,
+  ) async {
+    await start(tester);
+    final pushUps = await type(tester, 'Push ups');
+    final stretch = await type(tester, 'Hamstring stretch');
+    await tester.runAsync(() async {
+      await repo.saveExerciseType(pushUps.copyWith(goal: 50));
+      await repo.saveExerciseType(stretch.copyWith(goal: 90));
+    });
+    await tester.tap(find.text('Log'));
+    await settle(tester);
+    expect(find.textContaining('Goal:'), findsNothing);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Push ups'));
+    await settle(tester);
+    expect(find.text('Goal: 50 reps/day'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Hamstring stretch'));
+    await settle(tester);
+    expect(find.text('Goal: 1m 30s/day'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Dumbbell curls'));
+    await settle(tester);
+    expect(find.textContaining('Goal:'), findsNothing);
+  });
 }
